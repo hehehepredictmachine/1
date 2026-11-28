@@ -75,13 +75,16 @@ class TestAppProcess(unittest.TestCase):
         self.assertEqual(out.returncode, 0)
         self.assertIn("już działa", out.stdout)
 
-    @_env.skip_client("POST /api/v1/mode (tryb PAPER / SIGNALS)")
     def test_02_security(self):
+        # Guard checks Host / session / Origin / CSRF BEFORE the licence (api/app.py) - runs in the client package as well
         self.assertEqual(req("/api/v1/state")[0], 401)                                  # no session
         self.assertEqual(req("/api/v1/health", headers={"Host": "evil.example:8799"})[0], 421)  # DNS rebinding
         self.assertEqual(req("/api/v1/mode", "POST", {"mode": "PAPER"}, opener=self.op)[0], 403)  # no origin/csrf
         self.assertEqual(req("/api/v1/mode", "POST", {"mode": "PAPER"}, {"Origin": "http://evil.example", "X-MQ-CSRF": self.csrf}, self.op)[0], 403)
         self.assertEqual(req("/api/v1/mode", "POST", {"mode": "PAPER"}, {"Origin": BASE, "X-MQ-CSRF": "bad"}, self.op)[0], 403)
+
+    @_env.skip_client("POST /api/v1/mode (tryb PAPER / SIGNALS)")
+    def test_02b_security_authorised_mode_switch(self):
         st, body = req("/api/v1/mode", "POST", {"mode": "PAPER"}, self.H(), self.op)
         self.assertEqual(st, 200, body)                                                    # authorised; PAPER needs no confirmation
         self.assertEqual(json.loads(body)["mode"], "PAPER")

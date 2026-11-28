@@ -479,7 +479,6 @@ class TestRouteInventory(unittest.TestCase):
         self.assertFalse(rx.search("'/api/v1/manual/intents/x/execute-more'"))
 
 
-@_env.needs_owner_files("create_app na atrapie edycji OWNER importuje api/owner_routes.py")
 class TestExecutionRoutesGuarded(unittest.TestCase):
     """I0113 contract: every EXECUTION route needs the session cookie, the CSRF token and an allowed Origin - without them the handler
     (and the order path behind it) is never reached. Positive control: with all three the mocked service IS called."""
@@ -489,7 +488,9 @@ class TestExecutionRoutesGuarded(unittest.TestCase):
         from masterquo.api import app as A
         self.td = _env.TempData()
         self.addCleanup(self.td.close)                     # 1.46.1: also when create_app raises (MASTERQUO_DATA_DIR restored)
-        self.rt = _mock_rt()
+        # the OWNER edition registers api/owner_routes.py (absent from the client package): the client package checks the same contract on
+        # a CLIENT-edition stub (licence unlocked in the stub only - the product's licence code and dev_overrides are untouched)
+        self.rt = _mock_rt("OWNER" if _env.OWNER_FILES else "CLIENT")
         self.c = TestClient(A.create_app(self.rt, ROUTE_PORT), base_url=f"http://127.0.0.1:{ROUTE_PORT}")
         self.addCleanup(self.c.close)
         self.origin = {"Origin": f"http://127.0.0.1:{ROUTE_PORT}"}
@@ -603,6 +604,7 @@ class TestExecuteRouteSignalsPaperSetUpCleanup(unittest.TestCase):
     def test_failed_setup_stops_the_bridge_and_the_worker(self):
         from masterquo.api import app as A
         case = TestExecuteRouteSignalsPaper("test_signals_and_paper_never_call_order_send_through_the_route")
+        self.addCleanup(case.doCleanups)                               # also when an assertion below fails (doCleanups pops, no double stop)
         with mock.patch.object(A, "create_app", side_effect=ModuleNotFoundError("No module named 'masterquo.api.owner_routes'")), \
                 self.assertRaises(ModuleNotFoundError):
             case.setUp()                                               # what the client package did (skip decorators bypassed here)
