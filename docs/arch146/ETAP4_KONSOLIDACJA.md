@@ -14,7 +14,7 @@ jako alias zgodności. Stan opisany w tym raporcie sprawdzono w kodzie na `42a0f
 | tras API (OWNER / CLIENT) | 522 / 513 | 522 / 513 (bez zmian – kontrakt) |
 | torów kosztów przez jeden resolver | 0 | 6 (`costs.TRACKS`), 17 miejsc jawnie poza (`OUTSIDE_RESOLVER`) |
 | schematów cech z odciskiem wyjścia buildera | 0 | 29 (+ 6 opisanych bez odcisku) |
-| magazynów w widoku ledgerów | 19 adapterów prognoz (fale napraw) | 15 magazynów, 19 + 11 adapterów |
+| magazynów / adapterów w widoku ledgerów (`ledgers/view.py`: `stores()`, `ADAPTERS`, `AUX_ADAPTERS`) | 6 magazynów, 19 adapterów prognoz (fale napraw, bez `AUX_ADAPTERS`) | 15 magazynów, 19 + 11 adapterów |
 | id producentów w `quant/ids.PRODUCERS` | – | 126 |
 
 **Golden replay** (`PMW_BOOTSTRAP=0 python tools/golden_run.py replay` + `compare` z `final_wave_cf5d941`; pliki `replay_A_strategies`,
@@ -100,8 +100,8 @@ pośrednie `b57caa7`…`fb45a97` mają czerwony `test_arch146_w2_training_ml…t
   wiersze asge przez `apollo.asge._sealed`, odczyt JSONL odporny na urwany znak UTF-8; 15 magazynów w `stores()`.
 
 **Dowód neutralności:** diff tylko w 5 plikach (`features/__init__.py`, `features/schemas.py`, `ledgers/__init__.py`, `ledgers/view.py`,
-test); ani `schemas.py`, ani `view.py` nie ma konsumenta w kodzie bota, API, CLI ani tools (sprawdzone: `ledgers.view` importuje tylko
-`ledgers/__init__.py`). Golden identyczny (`scratchpad/e4fix/golden/cmp.md`; recenzja `scratchpad/rev_e4_feat2/golden/cmp.md`); równość
+test); ani `schemas.py`, ani `view.py` nie ma konsumenta w kodzie bota, API, CLI ani tools (sprawdzone: `ledgers.view` i
+`features.schemas` nie mają importera w `backend/` ani `tools/` – tylko testy; `tools/cycles.edges()`). Golden identyczny (`scratchpad/e4fix/golden/cmp.md`; recenzja `scratchpad/rev_e4_feat2/golden/cmp.md`); równość
 starego i nowego `view.py`: 19 adapterów na 7200 losowych wierszach = 0 różnic; odciski zamrożone i porównywane z bezpośrednim wywołaniem
 builderów właścicieli (`tests/test_arch146_e4_features.py`, 14).
 
@@ -152,9 +152,11 @@ procesu, 144 kombinacje polityki D6, 240 manifestów i 240 katalogów DatasetRef
   TrainHub poza kolejką bota i ML w bocie wobec runnera / `ml-offline` między procesami; ETAP1 trening#6 (jedna wyłączność treningu)
   pozostaje otwarte;
 * krawędzie do `training.core` od pomocników budżetu RAM (`limit_child`, `_job_limit`, `ram_budget_mb`, `close_job`) z `ml.service`,
-  `quant.service`, `trainhub.jobs`, `modelhub.families.service` oraz `forecast.export -> training.requirements`,
+  `quant.service`, `trainhub.jobs` i `modelhub.families.service` (`:320` – `limit_child`) oraz `forecast.export -> training.requirements`,
   `modelhub.smoke.lab -> training.cli` – to nie blokady; przeniesienie do L0 = osobny krok;
-* `families/service._alive` nieprzepięte (test podmienia `training.core._pid_alive`);
+* `families/service._alive` nieprzepięte (test podmienia `training.core._pid_alive`) – druga linia tej samej pary
+  `modelhub.families.service -> training.core` (`modelhub/families/service.py:844`: `_pid_alive`, tożsamość procesu, alias
+  `locks.pid_alive` w `training/core.py:145`), nie pomocnik RAM;
 * D6 krok 1 (tylko liczy i loguje) dla pozostałych ścieżek aktywacji (trainhub, rodziny, gold / scalp, lab, mm, MC, MetaModel) – nowe wpisy
   logów łamią neutralność; model TP SH (`sh/train_cli`) daje tę samą odpowiedź co D6, ale nie jest przepięty (obszar chroniony SH);
 * DatasetRef bez Legacy ML, MetaModelu Quant, SDformer, Granite i manifestów poszczególnych trenerów runnera (nowe pole = zmiana artefaktów).
@@ -180,9 +182,9 @@ procesu, 144 kombinacje polityki D6, 240 manifestów i 240 katalogów DatasetRef
 
 **Dowód neutralności:** golden identyczny dwa razy (`scratchpad/e4prod/golden_c2/cmp.md`, `scratchpad/e4prod/golden_final/cmp.md`); pełny
 zrzut widoków (`catalog.build`, macierz SH, inwentarz Quant JSON / MD, `merge_run` MM, mapa modeli, `required_ids`, aliasy, `DELEGATED`)
-bajt w bajt równy bazie poza `generated_at` (`scratchpad/e4prod/views_base.json` vs `views_final.json`); testy
-`tests/test_arch146_e4_producers.py` (6: stare implementacje z `cf5d941` kontra nowe na ≥ 400 wejściach, widoki = baza) i
-`tests/test_arch146_architecture.py::TestNoSecondIdSource`.
+bajt w bajt równy bazie poza `generated_at` – jednorazowy skrypt (`scratchpad/e4prod/views_base.json` vs `views_final.json`), nie test;
+testy `tests/test_arch146_e4_producers.py` (6: stare implementacje z `cf5d941` kontra nowe na ≥ 400 wejściach; `TestViewsIdenticalToBase` –
+projekcja tożsamości widoków = baza, bez pełnych tekstów, pomijany bez git) i `tests/test_arch146_architecture.py::TestNoSecondIdSource`.
 
 **Not_done:**
 * pełny rekord producenta z ETAP2 §3 (kategoria, środowisko, moduł właściciela, StatusAdapter, UseAdapter, id REQUIRED) – `PRODUCERS` ma
@@ -193,7 +195,13 @@ bajt w bajt równy bazie poza `generated_at` (`scratchpad/e4prod/views_base.json
 * niespójność kategorii katalogu (`CAT_FROM_INV`: `MODEL_PRETRAINED` → TRAINABLE vs wiersze SH PRETRAINED) – zmiana odpowiedzi
   `/api/v1/models/catalog`, decyzja o kontrakcie panelu;
 * pliki generowane (`docs/quant/INVENTORY.*`, `MAPA_MODELI_I_TRENINGU.*`) nieodświeżane – wyjścia generatorów identyczne z bazą poza
-  `generated_at`.
+  `generated_at`;
+* stały test widoków porównuje tylko projekcję tożsamości: `TestViewsIdenticalToBase` sprawdza id, canonical_id, aliasy, kategorie, źródła,
+  stany i oś use z commitem `cf5d941`, a nie pełne teksty (docstring „Scope = the identity projection”,
+  `tests/test_arch146_e4_producers.py:239-242`) – celowo, żeby zmiana samego opisu po scaleniu innych obszarów nie dawała fałszywego alarmu;
+  bez repozytorium git albo commitu bazy test jest pomijany (`skipTest`, `:244-250`), więc w paczce wydania nic nie sprawdza. Porównanie
+  bajt w bajt pełnych widoków było jednorazowym skryptem (wyżej); świadoma zmiana id albo kategorii producenta wymaga przesunięcia
+  `BASE_COMMIT`.
 
 **Uwagi recenzji, które zostały:** `tools/model_map.CANON` (`tools/model_map.py:180-183`) i reguły `LAB_` / `TH_` w `_canon` to wciąż tabela
 nazwa → id kanoniczne poza `quant/ids` (nakładka kluczowana starymi id); reguła AST `test_no_second_alias_table` przepuszcza słownik
@@ -394,7 +402,7 @@ przechodzą. To nie zmiana tras ani handlerów; poprawka należy do testu (pomij
 3. **Dokładność deklaracji (drobne uwagi recenzji):** kompletność `costs.OUTSIDE_RESOLVER` i powód wpisu `sh/replay.py`; G7 i
    `PMW-EVAL-CONTRACT-1` w rejestrze cech, `sdformer_runtime` poza skanem; filtr instrumentu i docstring `_read_jsonl` w widoku ledgerów;
    nazwy usługi blokad dla wskaźników lab / mm / MC; reguła AST drugiej tabeli aliasów; docstring `ApiServices`; `TestNoInlineGeometryLeft`
-   tylko dla 7 plików.
+   tylko dla 7 plików; `TestViewsIdenticalToBase` tylko dla projekcji tożsamości widoków i pomijany bez git (§4).
 4. **Niespójności opisu w kodzie i dokumentach, zauważone w Etapie 5 (bez zmiany kodu):** `execution/modes.py:69` i `ETAP2_PROJEKT.md` §1
    pkt 5 wskazują martwy warunek D1 jako `runtime.py:87` – dziś `runtime.py:138`; opis pola `decision.required_models` (`config.py:673-676`)
    mówi, że nowe nieznane id jest odrzucane przy zapisie, a kod tylko ostrzega i zapisuje (`config.py:791`, `:821-839`, decyzja I0440).

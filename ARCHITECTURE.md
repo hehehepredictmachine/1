@@ -36,8 +36,14 @@ Pliki generowane z kodu (nie edytuje się ich ręcznie): `docs/quant/INVENTORY.*
    = ZGODNE), klucze `config.json`, formaty plików w `data/`, polecenia CLI i launchery `.bat`. Przebudowa tylko dodaje moduły; nie usuwa tras
    bez wywołującego (to decyzja właściciela).
 5. **Neutralność każdego ruchu.** Każdy krok Etapu 4 z logiką ma dowód: golden replay (`tools/golden_run.py replay` + `compare` z bazą
-   `final_wave_cf5d941`: `replay_A_strategies`, `replay_B_pack_summary`, `replay_B_pack_report` = identyczne) i test równości starej i nowej
-   ścieżki na ≥ 200 losowych wejściach ze stałym ziarnem (`tests/test_arch146_e4_*.py`, §6).
+   `final_wave_cf5d941`: `replay_A_strategies`, `replay_B_pack_summary`, `replay_B_pack_report` = identyczne) oraz, zależnie od obszaru
+   (`tests/test_arch146_e4_*.py`, §6):
+   * test równości starej i nowej ścieżki na losowych wejściach ze stałym ziarnem – koszty (N = 300, `test_arch146_e4_costs.py:34`),
+     trening (240 sekwencji / manifestów, `test_arch146_e4_training.py`), DQ (240–3000 przypadków na tor, `test_arch146_e4_dq.py`),
+     producenci (N = 400, `test_arch146_e4_producers.py:29`), `TFView` (240 zestawów barów, `test_arch146_e4_cycles_dead.py:136-138`);
+   * migawka albo porównanie AST z bazą – composition root (migawka startu Runtime, sha / AST `TestLiveUntouched`), routery API (migawka
+     tras i OpenAPI, `ast.dump` przeniesionego kodu), cechy (zamrożone odciski na stałym fixture). Porównanie widoku ledgerów na 7200
+     losowych wierszach było jednorazowym skryptem, nie testem (`docs/arch146/ETAP4_KONSOLIDACJA.md` §2).
    Etap 5 powtórzył replay na stanie 1.46.1 (`42a0fb0`): wszystkie trzy pliki identyczne z bazą `final_wave_cf5d941`.
 6. **LIVE: nietknięty i nie włącza się sam.** Przebudowa nie zmienia `start_mode`, `live_autobind`, `ModeManager`, `execution/gateway.py`
    ani ścieżek zleceń MT5 (strażnik `tests/test_arch146_e4_composition_root.py::TestLiveUntouched`).
@@ -46,10 +52,14 @@ Pliki generowane z kodu (nie edytuje się ich ręcznie): `docs/quant/INVENTORY.*
      stosowany. Warunek zostaje bajt w bajt (komentarz `runtime.py:135-137`, opis pola `config.py:233-240`, `execution/modes.py:66-72`);
      status trybu raportuje `start_mode_effective = NOT_APPLIED`. Uwaga: docstring `execution/modes.py:69` wskazuje jeszcze dawny numer
      linii `runtime.py:87`.
-   * **AUTO_LIVE tylko na jawne polecenie.** Włączenie wymaga rachunku REAL, danych nie-syntetycznych i potwierdzenia `LIVE <login>`
-     (`execution/modes.py:164-170`); bramka blokuje wysyłkę przy innym rachunku, typie rachunku albo danych syntetycznych
-     (`execution/modes.py:207-225`). W ścieżce SH nowy plan AUTO_LIVE wymaga zaliczonej walidacji replay na historii klienta
-     (`sh/service.py:363-364`, `live_validation` `sh/service.py:1166-1190`).
+   * **AUTO_LIVE tylko na jawne polecenie.** Przełączenie trybu (`ModeManager.set_mode`) wymaga rachunku REAL, danych nie-syntetycznych
+     i potwierdzenia `LIVE <login>` (`execution/modes.py:164-170`). Tryb po starcie jest odtwarzany z zapisanego `execution.mode`
+     (`execution/modes.py:57-59`); gdy zapisany tryb to AUTO_LIVE, a rachunek nie jest potwierdzony (`bound_account` = None),
+     `execution.live_autobind` (domyślnie `True`, `config.py:241`) sprawia, że bramka sama wiąże rachunek REAL terminala na danych
+     nie-syntetycznych i zapisuje `bound_account` – bez wpisywania `LIVE <login>` (`execution/modes.py:208-215`, opis `config.py:230-232`).
+     Inny rachunek później nadal blokuje wysyłkę (`ACCOUNT_DIFFERS_FROM_CONFIRMED_*`); bramka blokuje też przy innym typie rachunku albo
+     danych syntetycznych (`execution/modes.py:216-225`). W ścieżce SH nowy plan AUTO_LIVE wymaga zaliczonej walidacji replay na
+     historii klienta (`sh/service.py:363-364`, `live_validation` `sh/service.py:1166-1190`).
    * **Execution Lock wycofany (1.24, decyzja użytkownika).** `config.py:227-228`; `GET /api/v1/execution/lock` zwraca `WITHDRAWN`,
      `POST` – 410 `EXECUTION_LOCK_WITHDRAWN` (`api/routes/market.py:115-125`); test `tests/test_execution_lock_withdrawn.py`. O wysyłce
      decydują: tryb wykonania, potwierdzony rachunek, STOP nowych wejść, licencja, limity ryzyka, ścieżka główna (O1) i strażnik portfela –
@@ -85,8 +95,10 @@ Lista 50 par z kategoriami: `INTEGRATION_MAP.md` §3.
 **Cykle, które zostały** (stan dziś, ten sam skrypt grafu na `tools/cycles.edges()`):
 * importy modułowe: brak cyklu w czasie importu między modułami (`tests/test_arch146_architecture.py::TestNoImportCycles`); na poziomie
   pakietów jedyne silnie spójne składowe to `{modelhub, quant}`;
-* wszystkie importy razem (z leniwymi): jedna składowa obejmuje 46 z 75 komponentów. Cykl `analysis ↔ strategies` jest zerwany na importach
-  modułowych (`analysis` nie importuje `strategies` w żaden sposób), ale droga przechodnia przez importy leniwe istnieje, np.
+* wszystkie importy razem (z leniwymi): jedna składowa obejmuje 46 z 75 komponentów, w tym 4 liście L0 (`config`, `localapi`, `prefs`,
+  `presets` – przez `config -> quant.ids` / `strategies.ids`, `prefs -> strategies.registry` i importy zwrotne do `config`). Cykl
+  `analysis ↔ strategies` jest zerwany na importach modułowych (`analysis` nie importuje `strategies` w żaden sposób), ale droga
+  przechodnia przez importy leniwe istnieje, np.
   `indicators.avwap -> lab.context_ind.smc` (`indicators/avwap.py:148`) i `indicators.smoothing -> lab.flow_context.ma`
   (`indicators/smoothing.py:113`) – nie przeniesione, bo to moduły laboratorium używające `pickle` (not_done obszaru cykl + martwy kod);
 * pary z L0/L1 do `strategies`, których nie da się zerwać samym przeniesieniem wskaźników: `markets.signals -> strategies.adapter /
@@ -125,7 +137,8 @@ Lista 50 par z kategoriami: `INTEGRATION_MAP.md` §3.
    │   17 miejsc kosztu poza resolverem jawnie w costs/policy.OUTSIDE_RESOLVER (costs/policy.py:214)
    ▼
  wykonanie: execution/gateway.ExecutionGateway.execute (execution/gateway.py:212): SIGNALS – bez zleceń; PAPER – execution/paper.PaperBroker;
-   │   AUTO_DEMO – order_send przez worker (execution/gateway.py:353); AUTO_LIVE – nie włącza się sam (D1), tylko po jawnym potwierdzeniu (§1)
+   │   AUTO_DEMO – order_send przez worker (execution/gateway.py:353); AUTO_LIVE – start_mode nie jest stosowany (D1), przełączenie
+   │   tylko z potwierdzeniem LIVE <login>; przy zapisanym trybie AUTO_LIVE bez rachunku live_autobind wiąże rachunek REAL sam (§1)
    │   SH: sh/executor (PAPER / AUTO_DEMO / AUTO_LIVE z walidacją); intencje i rezerwacje: decision/ledger.IntentLedger / RiskBook
    ▼
  ledgery: writery u właścicieli (decision_records, evaluation, quant, mm, ml, scalp, lab, kronos, tsfm …); jeden widok tylko do odczytu
@@ -156,7 +169,7 @@ szczegóły w `docs/arch146/ETAP4_KONSOLIDACJA.md`).
 | Promocja | `contracts/promotion.py` (polityka championa legacy ML, D6 / D7) | `training/promotion.py` (alias); `ml/service.py`, `ml/offline.py` | `test_arch146_e4_training::TestPromotionPolicyOneSource` | **częściowo**: jedyna promocja championa ML przez politykę; D6 krok 1 (liczy i loguje) dla pozostałych ścieżek aktywacji nie dodany (nowe wpisy logów); model TP SH nie przepięty (obszar chroniony) |
 | DatasetRef | `contracts/dataset_ref.py` PMW-DATASET-REF-1 | `training/dataset_ref.py` (alias); runner, TrainHub, rodziny | `test_arch146_e4_training::TestDatasetRefOneSource` | **częściowo**: brak w Legacy ML, MetaModelu Quant, SDformer, Granite i manifestach poszczególnych trenerów runnera (nowe pole = zmiana artefaktów w `data/`) |
 | Rejestry aktywacji | `registry_io.py` PMW-REGISTRY-IO-1 (strict read, `file_lock`, unikalny tmp + `os.replace`) | `lab/protocol.py`, `mm/artifacts.py`, `montecarlo/validate.py`, `quant/metamodel.py`, `trainhub/registry.py`, `training/core.py`, `locks.py` | `tests/test_arch146_registry_io.py` | **zrobione** dla tych właścicieli (Etap 3); rodziny modeli zapisują atomowo własnym `_atomic_json` (`modelhub/families/base.py:101`) |
-| Instrumenty | `config/instruments_v1.json` przez `mq_instruments.profiles()` (`backend/mq_instruments.py:14-18`) | `config.ALLOWED_ASSETS` | `test_arch146_w2_platform_misc::TestI0119NoNewSpecFallbacks` | **częściowo**: literalne zapasowe specyfikacje XAUUSD (`point`/`tick_size` 0.01, kontrakt 100) – dziś 21 miejsc w 16 plikach; strażnik pilnuje, by nie przybywało (lista znanych 26 / 19) |
+| Instrumenty | lista bota w kodzie: `config.CanonicalAsset = Literal["XAUUSD", "BTC"]`, `config.ALLOWED_ASSETS = get_args(CanonicalAsset)` (`config.py:537-540`, I0087; `config.py` nie importuje `mq_instruments` – lista nie powstaje w czasie działania z pliku danych) | `config/instruments_v1.json` przez `mq_instruments.profiles()` (`backend/mq_instruments.py:14-19`; moduł wspólny bota i procesów treningu w `.venv_candles`) – równoległa kopia listy dla treningu, równość z listą bota pilnuje test; walidatory konfiguracji i API używają `ALLOWED_ASSETS` (`config.py:250`, `:577-580`, `api/deps.py:13-28`, `api/routes/core.py`, `ml.py`, `training.py`) | `test_arch146_w2_platform_api::TestInstrumentSingleSource` (`ALLOWED_ASSETS == tuple(mq_instruments.profiles())`, brak `mq_instruments` w `config.py`, brak literalnych list instrumentów w `config.py`, `api/*`, `api/routes/*`, `execution/modes.py`) | **częściowo**: literalne zapasowe specyfikacje XAUUSD (`point`/`tick_size` 0.01, kontrakt 100) – dziś 21 miejsc w 16 plikach; `test_arch146_w2_platform_misc::TestI0119NoNewSpecFallbacks` pilnuje, by nie przybywało (lista znanych 26 / 19) |
 | Composition root | `runtime.py` (`Runtime.__init__` `runtime.py:85-306`, `ApiServices` / `compose_api_services` `runtime.py:49-81`, `Runtime.compose_api` `runtime.py:326-333`) | API czyta `rt.api_services`, `rt.security`, `rt.wf32_services`, `rt.bootstrap`, `rt.procs` | `test_arch146_e4_composition_root` (migawka startu bazy, `TestLiveUntouched`) | **częściowo**: Studio i CLI to osobne procesy bez Runtime; `OwnerLicenses` w `api/owner_routes.py:12` (plik tylko edycji właściciela); pamięci podręczne tras (`api/routes/sh.py:30`, `api/wf32_routes.py:331`, `api/export_routes.py:18`) |
 | Trasy API | `docs/arch146/routes_inventory.json` generowany z `create_app` (`tools/routes_inventory.py`): 522 trasy (OWNER), 513 w edycji CLIENT | `api/routes/__init__.REGISTRATION` (47 bloków), `api/app.py` (Guard, strona, sesja) | `TestRouteInventory`, `test_arch146_e4_api_split` | **zrobione** (podział na routery); `quant/ids.EXTRA_PRODUCERS['lab:M42_trade_pad']` wskazuje jeszcze `api/app.py` zamiast `api/routes/trading.py` (`quant/ids.py:111-114`) |
 | Środowiska modeli | `runtimes.py` (`ENVIRONMENTS` 7 środowisk, `ENV_VARS`, `find_python`) | moduły modeli wołają `runtimes.find_python` | `test_arch146_w2_platform_api::TestRuntimesRegistry` (`test_every_backend_variable_is_documented`: `.env.example` = `runtimes.env_example_section()`) | **zrobione** (I0117) |
@@ -205,11 +218,12 @@ blokowane – to kontrakt publiczny. Podział tras na domeny: `INTEGRATION_MAP.m
 | `test_arch146_architecture.py` (11) | rejestr kanoniczny modeli (`TestCanonicalRegistry`), brak drugiego źródła id (`TestNoSecondIdSource`), brak cyklu w czasie importu (`TestNoImportCycles`), `backend/vendor/` bez zmian od 1.46.0 (`TestVendorUntouched`) |
 | `test_arch146_w2_tools_cli.py::TestLayerGuard` | każdy komponent ma warstwę; brak nowej pary w górę względem `tests/data/layer_baseline.json`; wykrywanie importów leniwych i dynamicznych |
 | `test_arch146_w2_tools_cli.py::TestRouteInventory` | `routes_inventory.json` = `create_app`; trasy zleceń w klasie EXECUTION i w teście kontraktu (sesja + CSRF + Origin) |
+| `test_arch146_w2_platform_api.py::TestInstrumentSingleSource` | jedna lista instrumentów w kodzie (`config.ALLOWED_ASSETS`) równa `config/instruments_v1.json`, brak literalnych list instrumentów w plikach walidatorów (I0087) |
 | `test_arch146_w2_platform_misc.py::TestI0119NoNewSpecFallbacks` | brak nowych literalnych zapasowych specyfikacji XAUUSD |
 | `test_arch146_e4_costs.py` (25) | tory kosztów przez resolver = kod bazy (z git i bez git – `TestFrozenAtBase`), inwentarz `OUTSIDE_RESOLVER`, brak przełącznika polityki |
 | `test_arch146_e4_features.py` (14) | pokrycie etykiet schematów cech, zamrożone odciski, widok ledgerów |
 | `test_arch146_e4_training.py` (22) | blokady = zamrożona kopia kodu bazy, nazwy usługi, warstwy liści `contracts/` i `locks` |
-| `test_arch146_e4_producers.py` (6) | równość starych i nowych wyprowadzeń id, widoki identyczne z bazą `cf5d941` |
+| `test_arch146_e4_producers.py` (6) | równość starych i nowych wyprowadzeń id (N = 400); `TestViewsIdenticalToBase` – projekcja tożsamości widoków (id, canonical_id, aliasy, kategorie, źródła, stany, oś use) = baza `cf5d941`, bez pełnych tekstów (`tests/test_arch146_e4_producers.py:239-242`); bez git / commitu bazy (paczka wydania) test jest pomijany (`:244-250`). Pełne porównanie widoków bajt w bajt było jednorazowym skryptem (`docs/arch146/ETAP4_KONSOLIDACJA.md` §4) |
 | `test_arch146_e4_cycles_dead.py` (18) | `TFView` przeniesiony bajt w bajt, L0–L2 bez importu `strategies.indicators` / `strategies.base`, brak martwych definicji (backend i eksporty frontendu) |
 | `test_arch146_e4_dq.py` (20) | prymitywy rdzenia DQ, każdy tor = poprzedni kod, brak ręcznej geometrii w torach przeniesionych |
 | `test_arch146_e4_composition_root.py` (14) | migawka startu Runtime bazy (pomijana w edycji KLIENTA), LIVE nietknięty, API czyta usługi Runtime |
