@@ -319,12 +319,15 @@ def main(argv=None) -> int:
         from .extind.cli import main as extind_main
         return extind_main(argv[1:])
     if argv[:1] == ["sh"]:                           # PMW-SH-1: SCALPING / HEDGING event model + validation (masterquo/sh/train_cli.py)
+        _load_dotenv()                               # 1.46.1: sh / mm / montecarlo / families skipped .env (MASTERQUO_DATA_DIR = the bot's folder)
         from .sh.train_cli import main as sh_main
         return sh_main(argv[1:])
     if argv[:1] == ["mm"]:                           # PMW-MM: master models (audit inventory, orchestrator, benchmarks; masterquo/mm/cli.py)
+        _load_dotenv()
         from .mm.cli import main as mm_main
         return mm_main(argv[1:])
     if argv[:1] == ["montecarlo"]:                   # PMW-MC-1: path Monte Carlo validation / calibration (masterquo/montecarlo/cli.py)
+        _load_dotenv()
         from .montecarlo.cli import main as mc_main
         return mc_main(argv[1:])
     if argv[:1] == ["studio"]:                       # 1.33 Pepe Data & Training Studio - separate app (own port / data dir, no bot Runtime)
@@ -345,9 +348,14 @@ def main(argv=None) -> int:
         from .studio.app import serve
         return serve(port)
     if argv[:1] == ["models"]:                       # 1.46 arch: ONE health check of every model producer (modelhub/check.py)
+        # deliberately WITHOUT .env (43_MODELE_KONTROLA.bat: user data unchanged): check.main runs on its own temporary MASTERQUO_DATA_DIR,
+        # and `--live` starts Runtime(demo=True) with the real SecretStore (os.environ first) - ANTHROPIC_API_KEY + ANTHROPIC_MODEL from .env
+        # would let the demo engine's agent requests (CONTEXT_HOURLY / SETUP_*) become paid Claude API calls. The `--smoke` agent:claude
+        # check (modelhub/smoke/ml._agent) is offline either way (_NoKey + a recording client).
         from .modelhub.check import main as models_main
         return models_main(argv[1:])
     if argv[:1] == ["families"]:                     # 1.33 model families: list / train / activate / use / rollback (modelhub/families/cli.py)
+        _load_dotenv()
         from .modelhub.families.cli import main as families_main
         return families_main(argv[1:])
     if argv[:1] == ["trainhub"]:                     # 1.28 Centrum treningu: export -> dataset -> train -> evaluate -> activate (trainhub/cli.py)

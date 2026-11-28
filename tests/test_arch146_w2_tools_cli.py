@@ -3,7 +3,8 @@
 I0480 (build terminala w statusie natywnym MiniRocket v2), I0137 (`studio --port`), I0132 (pomoc train-all, martwe flagi),
 I0658 / I0666 / I0012 (mapa modeli z rejestru kanonicznego, karty rodzin-aliasów), I0084 (strażnik warstw / importów leniwych),
 I0113 / I0136 (inwentarz tras API + testy kontraktowe tras wykonawczych), I0028 / I0037 (widok ledgerów PMW-LEDGER-VIEW-1),
-I0021 (słownik cech PMW-FEAT-DICT-1). Testy poprawek nie przechodzą na kodzie sprzed poprawki; testy kontraktowe tras wykonawczych
+I0021 (słownik cech PMW-FEAT-DICT-1), .env w podpoleceniach sh / mm / montecarlo / families (1.46.1; `models` celowo bez .env).
+Testy poprawek nie przechodzą na kodzie sprzed poprawki; testy kontraktowe tras wykonawczych
 (brakujące testy) potwierdzają dzisiejsze zachowanie. Bez serwera HTTP (TestClient w procesie), bez MT5 (FakeMT5), bez zleceń;
 dane rynkowe SYNTETYCZNE.
 """
@@ -168,6 +169,67 @@ class TestStudioCliArgs(unittest.TestCase):
                 self.assertEqual(os.environ.get("MASTERQUO_DATA_DIR"), str(tmp / "bot_data"))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+# ============================================================================================== .env w podpoleceniach sh / mm / montecarlo / families
+class TestDotenvInSubcommands(unittest.TestCase):
+    """`sh`, `mm`, `montecarlo`, `families` did not call _load_dotenv() (every other branch does; .env.example:2 promises
+    MASTERQUO_DATA_DIR from .env): with MASTERQUO_DATA_DIR in <root>/.env, 31_MONTE_CARLO_WALIDACJA.bat / 35_RODZINY_MODELI.bat /
+    44_MASTERMODELS_NATIVE.bat read and wrote the DEFAULT data folder, not the bot's (e.g. `families activate` in a folder the bot never
+    reads). `models` deliberately stays without .env (temporary folder; see the comment at its branch in __main__.main)."""
+
+    BRANCHES = (("sh", "masterquo.sh.train_cli.main"), ("mm", "masterquo.mm.cli.main"), ("montecarlo", "masterquo.montecarlo.cli.main"),
+                ("families", "masterquo.modelhub.families.cli.main"))
+    NAMES = ("MASTERQUO_DATA_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL")
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="mq_t_w2tc_dotenv_sub_"))
+        self.bot = self.tmp / "bot_data"
+        (self.tmp / ".env").write_text(f"MASTERQUO_DATA_DIR={self.bot}\nANTHROPIC_API_KEY=dotenv-test-key\nANTHROPIC_MODEL=dotenv-model\n",
+                                       encoding="utf-8")
+        self.env = {k: v for k, v in os.environ.items() if k not in self.NAMES}
+        self.before = {k: os.environ.get(k) for k in self.NAMES}
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _seen(self, cmd: str, target: str, extra: dict | None = None) -> dict:
+        """M.main([cmd, ...]) with <root> = the temporary folder and the subcommand's main mocked: the variables at the moment of the call."""
+        import importlib
+
+        from masterquo import __main__ as M
+        importlib.import_module(target.rsplit(".", 1)[0])     # imported BEFORE ROOT_DIR is patched (sh/config.DEFAULTS is bound at import)
+        seen: dict = {}
+
+        def fake(argv):
+            seen.update({"argv": list(argv), **{k: os.environ.get(k) for k in self.NAMES}})
+            return 0
+        with mock.patch(target, fake), mock.patch.dict(os.environ, {**self.env, **(extra or {})}, clear=True), \
+                mock.patch.object(M.paths, "ROOT_DIR", self.tmp):
+            self.assertEqual(M.main([cmd, "sub", "--flag"]), 0)
+        return seen
+
+    def test_sh_mm_montecarlo_families_take_data_dir_from_dotenv(self):
+        for cmd, target in self.BRANCHES:
+            with self.subTest(cmd=cmd):
+                seen = self._seen(cmd, target)
+                self.assertEqual(seen["argv"], ["sub", "--flag"])
+                self.assertEqual(seen["MASTERQUO_DATA_DIR"], str(self.bot))          # before the fix: None (default data folder)
+                self.assertEqual((seen["ANTHROPIC_API_KEY"], seen["ANTHROPIC_MODEL"]), ("dotenv-test-key", "dotenv-model"))
+        self.assertEqual({k: os.environ.get(k) for k in self.NAMES}, self.before)                  # os.environ restored after main()
+
+    def test_variable_already_in_environment_wins(self):
+        own = str(self.tmp / "own_data")
+        for cmd, target in self.BRANCHES:
+            with self.subTest(cmd=cmd):
+                seen = self._seen(cmd, target, {"MASTERQUO_DATA_DIR": own})
+                self.assertEqual(seen["MASTERQUO_DATA_DIR"], own)
+                self.assertEqual(seen["ANTHROPIC_API_KEY"], "dotenv-test-key")        # names not set in the environment still come from .env
+
+    def test_models_check_does_not_read_dotenv(self):
+        seen = self._seen("models", "masterquo.modelhub.check.main")
+        self.assertEqual(seen["argv"], ["sub", "--flag"])
+        self.assertEqual({k: seen[k] for k in self.NAMES}, dict.fromkeys(self.NAMES))
 
 
 # ============================================================================================== I0132 `masterquo train-all`
