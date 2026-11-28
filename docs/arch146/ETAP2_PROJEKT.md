@@ -115,10 +115,15 @@ Mapa jest danymi w `tools/cycles.py` (`LAYERS`, każdy pakiet i moduł najwyższ
 | L5 kompozycja | runtime, api, `__main__`, train_all, bootstrap, diagnostics, upgrade, desktop, agent, exports, studio, training, wf32_services (usługi modułów v3.2 budowane przez Runtime) |
 
 Krawędź w obrębie jednej warstwy jest dozwolona; import z warstwy niższej do wyższej to krawędź „w górę”. `tools/cycles.py` zbiera przez
-`ast` WSZYSTKIE importy wewnętrzne (modułowe, w funkcjach/metodach i dynamiczne `__import__`/`import_module` z literałem). Dzisiejsze
-krawędzie w górę (56 par moduł → moduł po scaleniu fali 2b, m.in. sh → lab/kronos/tsfm/modelhub/trainhub/mm/montecarlo, decision →
-quant/tsfm/evaluation, engine → extind/scalp; do liści bez importów wewnętrznych: config/sh.models → quant.ids, config → strategies.ids,
-ml → training.promotion – kandydaci do przeniesienia do L0 w Etapie 4; Etap 4 / trening: polityka promocji i DatasetRef w `contracts/`, usługa blokad w `locks.py`, par w górę 63 → 53) są zapisane jako baseline w `tests/data/layer_baseline.json`. Test
+`ast` WSZYSTKIE importy wewnętrzne (modułowe, w funkcjach/metodach i dynamiczne `__import__`/`import_module` z literałem). Krawędzie
+w górę (pary moduł → moduł) są zapisane jako baseline w `tests/data/layer_baseline.json`: 56 par po scaleniu fali 2b, **63 na początku
+Etapu 4** (`cf5d941` / `e4fd828`), **50 dziś** (stan 1.46.1, `count` w baseline = `python tools/cycles.py`; 44 leniwe, 6 modułowych).
+Etap 4 usunął 14 par i dodał 1: obszar trening −10 (polityka promocji i DatasetRef w `contracts/`, usługa blokad w `locks.py`: m.in.
+`ml → training.promotion`, `procs`/`forecast.dataset_state`/`modelhub.families.base → training.core`, `forecast`/`marketdata.export →
+studio.lock`), obszar cykl −4 / +1 (`TFView` w `indicators/view.py`, `zones`/`markets.analysis` → `indicators.series`). Zostały m.in.
+sh → lab/kronos/tsfm/modelhub/trainhub/mm/montecarlo, decision → quant/tsfm/evaluation, engine → extind/scalp oraz do liści bez importów
+wewnętrznych: config/sh.models/decision → quant.ids, config → strategies.ids (kandydaci do przeniesienia do L0); lista 50 par z kategoriami:
+`INTEGRATION_MAP.md` §3. Test
 (`tests/test_arch146_w2_tools_cli.py::TestLayerGuard`) nie przechodzi przy NOWEJ parze w górę; para usunięta jest tylko informacją.
 Klucz to para modułów, numery linii są informacyjne (edycja pliku nie psuje strażnika). Po przeglądzie zmiany baseline odświeża
 `python tools/cycles.py --write-baseline` (także po scaleniu każdej grupy, która dodaje komponent albo parę w górę – test je wskaże). Przeniesienie importów i porty wstrzykiwane przez `runtime` (wzorzec `scalp.extind`,
@@ -126,19 +131,19 @@ Klucz to para modułów, numery linii są informacyjne (edycja pliku nie psuje s
 
 ## 4. Jedno źródło prawdy – pojęcie po pojęciu
 
-| Pojęcie | Dziś (diagnoza) | Docelowo (źródło prawdy) | Pozostałe miejsca | Zmienia decyzje? |
-|---|---|---|---|---|
-| **Tożsamość modelu** | 8 katalogów deklaratywnych + 2 agregaty; panel czyta tylko niepełny `/api/v1/models/catalog`; TiRex-2, TabICL, MetaModel, research poza rejestrem | `quant/ids.py` (+ `PRODUCERS`) | `sh/models`, `modelhub/catalog`, `mm/inventory`, `quant/inventory`, `docs/quant/INVENTORY.*`, mapa modeli: widoki/generowane | nie (tylko prezentacja i dopisanie id) |
-| **Stan i rola modelu** | ≥10 magazynów „aktywnej wersji”; role statyczne w `sh/models` rozjeżdżają się z dynamicznym `use`; cykl SH zapisuje statusy z `matrix(rt=None)` | StatusAdapter (stan z istniejących sond) + UseAdapter (OFF/SHADOW/OBSERVE/ASSIST/REQUIRED z ustawień) per producent | magazyny aktywacji zostają u właścicieli, ale zapis przez `registry_io` | nie |
-| **Rejestry aktywacji** | 4 rejestry czytają nieczytelny plik jako pusty i zapisują go z powrotem (utrata stanu, **K**) | `registry_io` (strict read + blokada + atomowy zapis) | wszyscy właściciele rejestrów | nie (ochrona danych) |
-| **Cechy** | 25 schematów wersjonowanych samymi nazwami; te same nazwy = różne formuły | `features/catalog.py` + `features/schemas.py` (id, wersja, fingerprint) | buildery zostają u właścicieli; artefakty zapisują fingerprint, przy ładowaniu porównanie | nie (fingerprint obecnego kodu = obecne zachowanie; artefakty bez fingerprintu = legacy jak dziś) |
-| **Ledger** | 15 tabel + 3 pliki, każdy z innym kluczem; 4 definicje wyniku tego samego kandydata | `ledgers/` PMW-LEDGER-VIEW-1 (widok) | writery bez zmian | nie |
-| **Koszty** | ≥4 konwencje w torach decyzyjnych, 3 źródła prowizji, 3 jednostki poślizgu, 4 polityki nieznanej prowizji | `costs/` resolver; każdy tor deklaruje swoją dzisiejszą politykę | `risk/costs.py`, `sh/setup.py`/`sh/risk.py`, scalp, evaluation, quant/events – wołają resolver | **nie** w wersji neutralnej; O7 i ujednolicenie = D2/D3 |
-| **Jakość danych** | 2 żywe bramki z różnymi regułami (ACTIVE `data/quality.py`, SH `sh/context.py`) | wspólny rdzeń czystych kontroli | polityki per tor (które kontrole blokują, progi) bez zmian | nie |
-| **Kontrakt modelu** | modelhub PMW-PRED-2 i quant PMW-PRED-1 + własne słowniki rodzin/MM/Kronos | jeden walidator kontraktu w `modelhub/contract.py`; adaptery tłumaczą | – | nie |
-| **Orkiestracja treningu** | 1 rdzeń (runner) + ≥10 ścieżek równoległych, 7 mechanizmów blokad | `training/core.py`: jedna usługa blokad + DatasetRef; runner = jedyny orkiestrator wieloetapowy | ścieżki per model zostają jako kroki/CLI, ale biorą blokadę z core | nie (polityka promocji: D6/D7) |
-| **Instrumenty** | listy instrumentów w kodzie w kilku miejscach | `instruments_v1.json` przez `mq_instruments.profiles()` | – | nie |
-| **Composition root** | 5 miejsc tworzy usługi i wątki (`runtime.py`, `api/app.py`, `wf32_routes`, Studio, CLI) | `runtime.py` | API/Studio/CLI dostają usługi z `Runtime` | nie (D1 pozostaje jak dziś) |
+| Pojęcie | Dziś (diagnoza) | Docelowo (źródło prawdy) | Pozostałe miejsca | Zmienia decyzje? | Stan po Etapie 4 (1.46.1) |
+|---|---|---|---|---|---|
+| **Tożsamość modelu** | 8 katalogów deklaratywnych + 2 agregaty; panel czyta tylko niepełny `/api/v1/models/catalog`; TiRex-2, TabICL, MetaModel, research poza rejestrem | `quant/ids.py` (+ `PRODUCERS`) | `sh/models`, `modelhub/catalog`, `mm/inventory`, `quant/inventory`, `docs/quant/INVENTORY.*`, mapa modeli: widoki/generowane | nie (tylko prezentacja i dopisanie id) | **Etap 4: częściowo** – `quant/ids.PRODUCERS` (126 id → tabela deklarująca) i widoki wyprowadzające id z `quant/ids` (72ea1d7); kategoria / środowisko / właściciel zostają w nakładkach inwentarza; kopie list id poza `quant/ids` i `tools/model_map.CANON` zostały (`ETAP4_KONSOLIDACJA.md` §4) |
+| **Stan i rola modelu** | ≥10 magazynów „aktywnej wersji”; role statyczne w `sh/models` rozjeżdżają się z dynamicznym `use`; cykl SH zapisuje statusy z `matrix(rt=None)` | StatusAdapter (stan z istniejących sond) + UseAdapter (OFF/SHADOW/OBSERVE/ASSIST/REQUIRED z ustawień) per producent | magazyny aktywacji zostają u właścicieli, ale zapis przez `registry_io` | nie | **Etap 4: nie zrobione** – StatusAdapter / UseAdapter nie istnieją (to wywołania kodu właścicieli, a `quant/ids` musi zostać modułem bez importów); osobny krok |
+| **Rejestry aktywacji** | 4 rejestry czytają nieczytelny plik jako pusty i zapisują go z powrotem (utrata stanu, **K**) | `registry_io` (strict read + blokada + atomowy zapis) | wszyscy właściciele rejestrów | nie (ochrona danych) | poza Etapem 4 (zrobione w Etapie 3): `registry_io` w lab, mm, Monte Carlo, Quant MetaModel, trainhub; rodziny modeli – własny atomowy zapis |
+| **Cechy** | 25 schematów wersjonowanych samymi nazwami; te same nazwy = różne formuły | `features/catalog.py` + `features/schemas.py` (id, wersja, fingerprint) | buildery zostają u właścicieli; artefakty zapisują fingerprint, przy ładowaniu porównanie | nie (fingerprint obecnego kodu = obecne zachowanie; artefakty bez fingerprintu = legacy jak dziś) | **Etap 4: częściowo** – `features/schemas.py`: 29 schematów z odciskiem + skan pokrycia etykiet (949f00c); odcisk w artefaktach (`tag` / `check_manifest`) niepodłączony – zmieniłby pliki w `data/` |
+| **Ledger** | 15 tabel + 3 pliki, każdy z innym kluczem; 4 definicje wyniku tego samego kandydata | `ledgers/` PMW-LEDGER-VIEW-1 (widok) | writery bez zmian | nie | **Etap 4: zrobione** – widok `ledgers/view.py`: 15 magazynów, 19 adapterów prognoz + 11 pomocniczych (ledger decyzji, holdout, pliki), writery bez zmian (949f00c) |
+| **Koszty** | ≥4 konwencje w torach decyzyjnych, 3 źródła prowizji, 3 jednostki poślizgu, 4 polityki nieznanej prowizji | `costs/` resolver; każdy tor deklaruje swoją dzisiejszą politykę | `risk/costs.py`, `sh/setup.py`/`sh/risk.py`, scalp, evaluation, quant/events – wołają resolver | **nie** w wersji neutralnej; O7 i ujednolicenie = D2/D3 | **Etap 4: częściowo** – 6 torów przez resolver `costs/` (282266f); 17 miejsc jawnie w `costs.OUTSIDE_RESOLVER` (etykiety ML / trainhub / extind, replay / wynik, LIVE, panel); flaga O7 nie dodana (nowy klucz config.json, decyzja D2) |
+| **Jakość danych** | 2 żywe bramki z różnymi regułami (ACTIVE `data/quality.py`, SH `sh/context.py`) | wspólny rdzeń czystych kontroli | polityki per tor (które kontrole blokują, progi) bez zmian | nie | **Etap 4: zrobione** dla ACTIVE, SH, Quant, raportów offline, eksportu, Kronos / TSFM i Monte Carlo (rdzeń PMW-DQ-CORE-1, bf19cad); **częściowo**: deduplikacja z rewizjami, `mm/data.quality`, kontrole wewnątrz wskaźników i 3 wyrażenia świeżości bez rdzenia (nie bit w bit) |
+| **Kontrakt modelu** | modelhub PMW-PRED-2 i quant PMW-PRED-1 + własne słowniki rodzin/MM/Kronos | jeden walidator kontraktu w `modelhub/contract.py`; adaptery tłumaczą | – | nie | poza Etapem 4 (fale napraw, I0082): `contracts/prediction.py` PMW-PRED-2, `modelhub/contract.py` = alias tego samego modułu |
+| **Orkiestracja treningu** | 1 rdzeń (runner) + ≥10 ścieżek równoległych, 7 mechanizmów blokad | `training/core.py`: jedna usługa blokad + DatasetRef; runner = jedyny orkiestrator wieloetapowy | ścieżki per model zostają jako kroki/CLI, ale biorą blokadę z core | nie (polityka promocji: D6/D7) | **Etap 4: częściowo** – jedna usługa blokad `locks.py` PMW-LOCKS-1 + `contracts/dataset_ref.py` + `contracts/promotion.py` (666d146); wyłączności dla ścieżek bez blokady nie dodano (trening#6 otwarte), DatasetRef bez części trenerów |
+| **Instrumenty** | listy instrumentów w kodzie w kilku miejscach | `instruments_v1.json` przez `mq_instruments.profiles()` | – | nie | poza Etapem 4: profile z `config/instruments_v1.json`; literalne zapasowe specyfikacje XAUUSD – dziś 21 miejsc w 16 plikach (strażnik I0119 nie pozwala na nowe) |
+| **Composition root** | 5 miejsc tworzy usługi i wątki (`runtime.py`, `api/app.py`, `wf32_routes`, Studio, CLI) | `runtime.py` | API/Studio/CLI dostają usługi z `Runtime` | nie (D1 pozostaje jak dziś) | **Etap 4: częściowo** – `runtime.compose_api_services` / `Runtime.compose_api` → `rt.api_services` (082575f); Studio i CLI to osobne procesy (bez Runtime), `OwnerLicenses` w pliku edycji właściciela |
 
 ## 5. Mapa „stary moduł → nowe miejsce”
 
@@ -176,18 +181,20 @@ Klucz to para modułów, numery linii są informacyjne (edycja pliku nie psuje s
 
 **Duże ruchy – po Twojej zgodzie na ten projekt (Etap 4), każdy osobnym commitem z replay = identyczny:**
 
-1. Rejestr kanoniczny `PRODUCERS` + widoki (`sh/models`, `modelhub/catalog`, `mm/inventory`).
-2. `features/` (słownik, schematy, fingerprint).
-3. `ledgers/` (widok).
-4. `costs/` w wersji neutralnej (polityki dzisiejsze) + flaga O7 domyślnie OFF.
-5. DQ core.
-6. Usługa blokad treningu + DatasetRef + `training/promotion.py` (krok 1).
-7. Composition root w `runtime.py`.
-8. Podział `api/app.py` na routery.
-9. Zerwanie cyklu `analysis↔strategies`.
-10. Sprzątanie: martwy kod potwierdzony testem (OTC ~460 linii, ~18 funkcji).
+1. Rejestr kanoniczny `PRODUCERS` + widoki (`sh/models`, `modelhub/catalog`, `mm/inventory`). **Etap 4: częściowo** – `PRODUCERS` = id → tabela, widoki wyprowadzają id z `quant/ids`; bez rekordu kategorii / środowiska / StatusAdapter / UseAdapter.
+2. `features/` (słownik, schematy, fingerprint). **Etap 4: częściowo** – 29 schematów z odciskiem i skan pokrycia; odcisk w artefaktach niepodłączony.
+3. `ledgers/` (widok). **Etap 4: zrobione** – 15 magazynów, 19 + 11 adapterów, tylko odczyt.
+4. `costs/` w wersji neutralnej (polityki dzisiejsze) + flaga O7 domyślnie OFF. **Etap 4: częściowo** – 6 torów przez resolver, 17 miejsc w `OUTSIDE_RESOLVER`; flaga O7 nie dodana (kontrakt config.json, decyzja D2).
+5. DQ core. **Etap 4: zrobione** – rdzeń PMW-DQ-CORE-1 w `data/quality.py` dla wszystkich bramek i raportów; częściowo – deduplikacja z rewizjami, `mm/data`, kontrole we wskaźnikach.
+6. Usługa blokad treningu + DatasetRef + `training/promotion.py` (krok 1). **Etap 4: częściowo** – `locks.py`, `contracts/dataset_ref.py`, `contracts/promotion.py`; nowej wyłączności nie dodano, D6 krok 1 tylko dla promocji championa ML.
+7. Composition root w `runtime.py`. **Etap 4: częściowo** – usługi warstwy HTTP w `rt.api_services`; Studio i CLI bez Runtime (osobne procesy).
+8. Podział `api/app.py` na routery. **Etap 4: zrobione** – 431 tras w 35 modułach `api/routes/` (47 bloków w kolejności bazy), `api/app.py` 201 linii.
+9. Zerwanie cyklu `analysis↔strategies`. **Etap 4: częściowo** – zerwany na importach modułowych (`TFView` → `indicators/view.py`); droga przez importy leniwe i pary L0/L1 → `strategies` zostały.
+10. Sprzątanie: martwy kod potwierdzony testem (OTC ~460 linii, ~18 funkcji). **Etap 4: zrobione** – OTC i I0114 potwierdzone testem, usunięte 2 definicje backendu i 5 eksportów frontendu, strażniki w CI; nieosiągalny stos wykresów frontendu – decyzja właściciela.
 
 Endpointy bez wywołującego **nie są usuwane** (to kontrakt publiczny), tylko oznaczane w raporcie.
+
+Stan każdego punktu po Etapie 4 (co przeniesiono, dowód neutralności, czego nie zrobiono i dlaczego): `ETAP4_KONSOLIDACJA.md`.
 
 ## 7. Decyzje do zatwierdzenia
 
