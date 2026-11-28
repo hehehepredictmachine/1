@@ -7,11 +7,13 @@ Data: 2026-11-28. Gałąź: `claude/architektura-modele-146`.
 Dokumentacja:
 - raport końcowy: **`docs/arch146/ETAP5_RAPORT.md`**;
 - opis etapów w `docs/arch146/`: ETAP0 (stan wyjściowy), ETAP1 (diagnoza 140 pozycji), ETAP2 (projekt i decyzje D1–D23), ETAP3 (tabela
-  modeli), ETAP4_KONSOLIDACJA, ETAP5_RAPORT.
+  modeli), ETAP4_KONSOLIDACJA (z równoległej gałęzi dokumentacji Etapu 5, commit `a07b1c4`), ETAP5_RAPORT.
 
 Zasady:
-- LIVE, Execution Lock i `start_mode` nietknięte: tryb wykonania, `start_mode` i `live_autobind` bez zmian, a w ścieżce zleceń są tylko
-  dodatkowe odmowy przed wysłaniem;
+- LIVE, Execution Lock i `start_mode` nietknięte: tryb wykonania, `start_mode` i `live_autobind` bez zmian;
+- w ścieżce zleceń nie ma nowego zlecenia otwierającego (po stronie wejść są tylko dodatkowe odmowy przed wysłaniem), ale są nowe
+  wysyłki zamykające i modyfikujące istniejące pozycje: ponowienia I0779, I0739, I0740 i zarządzanie I0745
+  (`docs/arch146/ETAP5_RAPORT.md` §2.7);
 - `backend/vendor/` bez zmian;
 - kontrakty publiczne bez zmian, są tylko dodatki;
 - golden replay ścieżki A i 20 wariantów SH jest identyczny z Etapem 0 poza jedną opisaną zmianą ścieżki A (niżej);
@@ -90,7 +92,7 @@ Zasady:
   * Aktywacja pierwszego modelu FEAT-3 (zawsze jawna: `POST /api/v1/quant/models/activate` albo `quant activate`) zmienia w Quant ASSIST
     zbiór HOLD w obie strony – to inny model na innych cechach. Odpowiedź aktywacji podaje `feature_semantics`. Sam reżim w kandydacie SH
     tylko zaostrza: model FEAT-3 jest oceniany z reżimem i bez niego, HOLD, gdy wstrzymuje którakolwiek ocena.
-  * TabICL bierze z ledgera tylko wiersze FEAT-3 (confidence służy do rankingu i prezentacji, jest poza werdyktem).
+  * TabICL bierze z ledgera tylko wiersze FEAT-3 (confidence jest poza werdyktem; w 1.46.1 służy tylko do prezentacji, I0537).
   * Powrót do starszej wersji: `docs/quant/ROLLBACK.md` (najpierw rollback aktywnego MetaModelu FEAT-3, bez treningu na ledgerze z
     wierszami FEAT-3).
   * **Stan w 1.46.1** (fala 2, I0561/I0566): bieżącą wersją nowych wierszy ledgera i nowych modeli jest `PMW-QUANT-FEAT-4`, czyli FEAT-3
@@ -125,6 +127,7 @@ Zasady:
   * Zarządzanie istniejącą pozycją – bezpieczniejsze, ale bot może teraz zamknąć albo zmodyfikować realną pozycję tam, gdzie dotąd utykał:
     * ponawiane wyjście czasowe (I0779);
     * dosyłanie akcji, których terminal nie dostał, przez najwyżej 60 s (I0739);
+    * ponawiane zamknięcie nogi hedge po odrzuceniu, najwyżej 5 prób z odstępem co najmniej 5 s (I0740);
     * TP wyrównany do ticka (I0778);
     * zarządzanie pozycji SH z wynikiem UNKNOWN (I0745).
   * Quant:
@@ -154,18 +157,24 @@ Zasady:
   * composition root: `rt.api_services` w `runtime.py`;
   * routery API: `api/app.py` → `api/routes/` (436 handlerów, 35 modułów).
 
-  Szczegóły i 49 opisanych punktów `not_done`: `docs/arch146/ETAP4_KONSOLIDACJA.md`.
+  Szczegóły i 49 opisanych punktów `not_done`: `docs/arch146/ETAP5_RAPORT.md` §7 oraz `docs/arch146/ETAP4_KONSOLIDACJA.md`
+  (z równoległej gałęzi dokumentacji Etapu 5, commit `a07b1c4`).
 * **Zmiana golden ścieżki A** – jedyna w przebudowie; pozostawiona, bo jest bezpieczniejsza.
-  * Przyczyna: I0750 (`c84df03`) i I0752 (`749b636`) – setupy unieważnione i wygasłe przestają zajmować wybór selektora.
+  * Przyczyna: I0750 (`c84df03`) i I0752 (`749b636`) – setupy unieważnione i wygasłe przestają zajmować wybór selektora; w małym
+    stopniu także I0749 (`c087f25`, +1 / −1 wyborów).
   * Wynik replayu (20 dni syntetycznych, ziarno 7): potwierdzenia per strategia ≤ bazy (np. S01 49 → 36), portfel AUTO 139 → 136
     transakcji, wybrane potwierdzone sygnały 605 → 607.
   * Żadna bramka wejścia nie jest poluzowana.
-  * Wycofanie: `git revert c84df03 749b636`. Przywraca błąd wejścia w setup unieważniony.
+  * Wycofanie: `git revert cfe300b c84df03 749b636` (`cfe300b` to późniejsza poprawka I0750 w tym samym bloku `tracker.py`). Konflikt
+    w `tests/test_arch146_w2_strategies_analysis.py` trzeba rozwiązać ręcznie. I0749 zostaje, więc golden nie wraca dokładnie do bazy;
+    po cofnięciu ponownie `tools/golden_run.py replay` i `compare`. Wycofanie przywraca błąd wejścia w setup unieważniony.
 * **Nie wdrożone (S0) – do decyzji właściciela.** Lista: `docs/arch146/ETAP5_RAPORT.md` §4, a decyzje D1–D23: `docs/arch146/ETAP2_PROJEKT.md` §7.
   * 23 pozycje triażu tylko w raporcie.
   * Decyzje: D2 i D3 nie wdrożone; D1 tylko opisowo; D4 tylko w wariancie zaostrzającym.
   * Wycofane:
-    * D13 (agent Claude: `claude-fable-5-2` w cenniku i fallbacku) – został tylko szacunek kosztu poza budżetem;
+    * D13 (agent Claude: `claude-fable-5-2` w cenniku i fallbacku) – nowe wejście: przy REQUIRED odpowiedź modelu zapasowego po
+      odmowie dawała PASS, a przy domyślnym VETO wycena wyczerpywała budżet dzienny i DAILY_BUDGET_EXHAUSTED zdejmował weto AI
+      (AI_NO_VETO). Został tylko szacunek kosztu poza budżetem;
     * D22 (Event GRU – jednostki wyrównane do końca) – luzowała blokadę MODEL_REQUIRED_STALE i bez retreningu zmieniała wejście
       MetaModelu FEAT-1 oraz rodziny SEQ_GRU_EVENT. Wymaga nowej wersji artefaktu Event GRU, włączanej jawnie.
   * 25 pozycji fali 2 NIE_NAPRAWIONYCH z dopiskiem S0 oraz 16 wdrożonych tylko w wariancie bezpiecznym.
@@ -181,7 +190,9 @@ Zasady:
   * `check_requirements_win`, `go vet` / `go test`, `tsc` i `vite build`: OK;
   * `integration_matrix`: 28/37 (macierz archiwalna UI 1.33);
   * `models check --smoke --live 60`, pierwszy przebieg: DZIAŁA 114, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, BŁĄD 1
-    (nieaktualny smoke `analysis:montecarlo`, poprawiony w `bd0d842`).
+    (nieaktualny smoke `analysis:montecarlo`, poprawiony w `bd0d842`); przebieg końcowy (po `33a18bc`): DZIAŁA 115,
+    NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, bez BŁĘDU (`docs/arch146/etap5/models_check_smoke_live.*`, commit `eb3d217`
+    na gałęzi `claude/architektura-modele-146`).
 
 ## 1.46.0 – Apollo23: audyt całego kodu, naprawy z testami regresji, eksportery danych
 

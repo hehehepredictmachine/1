@@ -5,6 +5,8 @@ została policzona skryptem ze źródeł przebudowy: zgłoszenia (`items.json`),
 bezpieczeństwa (`safety_verdicts.json`), status fali 2 (`wave2_final_status.json`), wyniki Etapu 4 (`etap4_phase1_results.json`,
 `etap4_phase2_results.json`), `git log` gałęzi (commity „D<n>”) i `docs/quant/INVENTORY.json`. Szczegóły etapów:
 `ETAP0_STAN_WYJSCIOWY.md`, `ETAP1_DIAGNOZA.md`, `ETAP2_PROJEKT.md` (§7: decyzje D1–D23), `ETAP3_MODELE.md`, `ETAP4_KONSOLIDACJA.md`.
+`ETAP4_KONSOLIDACJA.md` pochodzi z równoległej gałęzi dokumentacji Etapu 5 (commit `a07b1c4`, gałąź `worktree-wf_78f9f0ed-d86-1`).
+W tej gałęzi jeszcze go nie ma; pojawi się po scaleniu tamtej gałęzi.
 
 Klasy bezpieczeństwa z triażu:
 - **S0** – nie wdrażać, tylko raport: LIVE, nowe wejście albo zdjęcie blokady, usuwanie danych, `backend/vendor/`, kontrakt publiczny
@@ -23,7 +25,7 @@ Klasy bezpieczeństwa z triażu:
 | 2 | Projekt jednej architektury i 23 decyzje do zatwierdzenia (D1–D23). |
 | 3 | Weryfikacja każdego modelu: `python -m masterquo models check [--smoke] [--live S]` (`43_MODELE_KONTROLA.bat`), rejestr kanoniczny producentów (`quant/ids.py`), jeden moduł rejestrów aktywacji `registry_io`, naprawy modeli z testami. |
 | Triaż | 869 zgłoszeń: INV 545, AUDYT 161, ETAP1 140, ETAP2 23. Statusy: **OPEN 516**, DUPLICATE 168, NOT_A_BUG 140, ALREADY_FIXED 45. OPEN według klasy końcowej: **S1 276, S2 191, S0 49**. Przed werdyktem sceptyka było S1 279, S2 205, S0 32. Sceptyk ocenił 112 pozycji, a 17 podniósł do S0 (14 z S2, 3 z S1). |
-| Fala 1 | Decyzje D1–D23. **16 wdrożonych**: D1 tylko opisowo, D4 tylko wariant zaostrzający, D11 opisowo, D14 wariant (c), pozostałe (D5–D10, D12, D17, D18, D20, D21, D23) w wariancie (b). **2 wycofane jako S0**: D13 (commit `5c679ab`) i D22 (`772450a`). **5 bez zmian w kodzie**: D2 i D3 (S0, do decyzji), D15 (środowisko), D16 (z założenia bez zmian), D19 (informacja). |
+| Fala 1 | Decyzje D1–D23. **16 wdrożonych**: D1 tylko opisowo, D4 tylko wariant zaostrzający, D11 opisowo, D14 wariant (c), pozostałe (D5–D10, D12, D17, D18, D20, D21, D23) w wariancie (b). **2 wycofane jako S0**: D13 (commit `5c679ab`) i D22 (`772450a`; w triażu S2, klasę S0 nadał przegląd przy scaleniu fali 1). **5 bez zmian w kodzie**: D2 i D3 (S0, do decyzji), D15 (środowisko), D16 (z założenia bez zmian), D19 (informacja). |
 | Fala 2 | 31 grup, **479 pozycji**: 474 pozycje OPEN z triażu oraz P001–P004 i QFENCE dodane w trakcie fali. Fala 2a: 14 grup, 186 pozycji. Fala 2b (obszar chroniony i pliki fali 1): 17 grup, 293 pozycje. |
 | Etap 4 | 8 obszarów konsolidacji (faza 1: koszty, cechy i ledgery, trening, producenci, cykl i martwy kod, DQ; faza 2: composition root, routery API), 37 commitów. Golden identyczny w każdym obszarze. 49 punktów `not_done` opisanych z powodem (§7). |
 | 5 | Kontrole końcowe (§8), dokumentacja, ten raport, CHANGELOG 1.46.1. |
@@ -54,8 +56,18 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
 - Bot startuje w ostatnio zapisanym trybie. Blokadą LIVE jest więc tryb wybrany przez użytkownika.
 - Żadna zmiana Etapów 1–5 nie zmieniła trybu wykonania (PAPER / SIGNALS / AUTO_DEMO / AUTO_LIVE), `start_mode` ani `live_autobind`.
   Fala 2b miała to jako warunek każdej pozycji.
-- Zmiany w ścieżce zleceń wyłącznie dokładają odmowy przed wysłaniem (np. I0725, I0782, I0783). Żadna nie dodaje nowej drogi do
-  `order_send`.
+- W ścieżce zleceń nie ma nowego zlecenia otwierającego. Po stronie wejść zmiany w tej ścieżce dokładają tylko odmowy przed wysłaniem
+  (np. I0725, I0782, I0783). Inne wejścia niż dziś mogą się pojawić tylko pośrednio:
+  - przez efekt drugiego rzędu ścieżki A (§2.1, §3): selektor może wybrać inny ważny setup, który przechodzi dzisiejsze bramki;
+  - po retreningu i aktywacji (Quant, rodziny, TrainHub: jawnej) albo promocji (legacy ML) nowego modelu, który może zmienić zbiór
+    wstrzymań w obie strony (§2.3, §2.4).
+- Przy istniejących pozycjach są nowe wysyłki zamykające i modyfikujące (§2.7):
+  - ponawiane wyjście czasowe (I0779);
+  - dosyłanie akcji zarządzania, których terminal nie dostał (I0739);
+  - ponawiane zamknięcie nogi hedge (I0740);
+  - zarządzanie pozycją SH otwartą mimo wyniku UNKNOWN (I0745).
+
+  Bot może więc zamknąć albo zmodyfikować realną pozycję tam, gdzie dotąd utykał.
 - Zmiana I0715 zaostrza: po czystym zatrzymaniu przez użytkownika aplikacja Windows nie uruchamia już silnika ponownie w zapisanym
   trybie.
 
@@ -72,7 +84,8 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
    tryb to `SHADOW`.
    - **Skutek po aktualizacji.** Aktywny zwalidowany MetaModel wytrenowany przed poprawkami producentów, czyli bez
      `producer_semantics = PMW-QUANT-PRODUCERS-2` w manifeście, wstrzymuje każde nowe wejście SH i ACTIVE (`MODEL_QUANT_HOLD`, powód
-     `QUANT_REVALIDATION_REQUIRED`). Przy `quant:metamodel` w `decision.required_models` blokada ma kod `MODEL_REQUIRED_QUANT_HOLD`.
+     `QUANT_REVALIDATION_REQUIRED`). Przy `quant:metamodel` w `decision.required_models` kod jest ten sam
+     (`MODEL_QUANT_HOLD:quant:metamodel`), a wpływ to BLOCK zamiast HOLD (gałąź REQUIRED w `decision/coordinator.py`).
      Każdy MetaModel sprzed tej wersji spełnia ten warunek. Bot w ASSIST nie otwiera więc nowych pozycji SH ani ACTIVE do retreningu.
      W SHADOW model działa jak dotąd.
    - **Stan.** Pola `revalidation_required` (QFENCE), `metamodel.retrain_required` (D21) i `training_evidence` pokazują:
@@ -242,7 +255,10 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   - I0789: kandydat, którego nie da się porównać z championem, nie zastępuje go;
   - I0048, I0061, I0731, I0788: przyszłe treningi mają poprawne etykiety, dane, bloki walidacji i strojenie DT.
 
-  Bramka i bieżący champion bez zmian (`ml.mode` domyślnie SHADOW). **Zaostrza**.
+  Bramka i bieżący champion bez zmian (`ml.mode` domyślnie SHADOW). D6, D7 i I0789 **zaostrzają**. I0731 i I0788 działają dopiero przy
+  kolejnym treningu: I0731 daje inne bloki walidacji, a więc inne progi, kalibracje i wynik reguł promocji; przy I0788 treningi DT, które
+  dziś padają (FAILED), dają kandydatów do promocji. Po treningu i promocji nowy champion może zmienić zbiór wstrzymań ML ASSIST w obie
+  strony (domyślnie SHADOW). I0048 i I0061 dotyczą próbek APPROX, a takie modele nigdy nie zostają championem (D6).
 - **Mapa stref i cechy legacy ML `MQ-FEAT-1.3.0` (I0837, I0838, I0839, I0840, I0841, I0842, I0843, I0865)** – strefy bez podglądu
   przyszłości: wiek i retesty od chwili poznania strefy, NaN zamiast 0/-1, świeżość według TF. Zmienia się mapa stref SHADOW/INFO
   (`confluence_score`, ocena SHADOW, API). Wejścia championów ≤ 1.2.0 są identyczne. **Neutralne** do retreningu legacy ML.
@@ -348,8 +364,12 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   **Zaostrza** (więcej strat w `PORTFOLIO_DAILY_LOSS_LIMIT` / `COOLDOWN_AFTER_LOSS`), poprawniejsze etykiety ML z `trades`.
 - **Zarządzanie istniejącą pozycją (I0779, I0739, I0778, I0745)** – bezpieczniejsze, ale bot może teraz zamknąć albo zmodyfikować realną
   pozycję tam, gdzie dotąd utykał:
-  - I0779: po odrzuceniu (REJECTED_* albo UNKNOWN z tym samym ticketem i wolumenem) wyjście czasowe jest ponawiane; drugie wysłanie po
-    300 s, po 6 REQUOTE GAVE_UP. Dziś pozycja trwa bez limitu czasu. Dotyczy wyłącznie zamknięcia;
+  - I0779: wyjście czasowe, którego pierwsza próba się nie udała, jest ponawiane. Dziś pozycja trwa bez limitu czasu. Dotyczy wyłącznie
+    zamknięcia:
+    - REJECTED_*: do 6 wysyłek z odstępem min(300, 5·2^(n-1)) s; po 6 REQUOTE GAVE_UP;
+    - MARKET_CLOSED: co 300 s, dopóki pozycja istnieje;
+    - UNKNOWN: najwyżej jedna dodatkowa próba, tylko gdy deale przeładowano ponad 90 s po żądaniu (`deals_loaded_at` > żądanie + 90 s),
+      a ten sam ticket ma niezmieniony wolumen;
   - I0739: akcja zarządzania, której terminal na pewno nie dostał (NOT_SENT), jest dosyłana przez najwyżej 60 s. Dotyczy CLOSE_PARTIAL,
     CLOSE_RUNNER, CLOSE_PRIMARY(_PART), CLOSE_HEDGE, MODIFY_SL/TP. OPEN_P/OPEN_H bez zmian;
   - I0778: TP jest wyrównany do `tick_size` i zapisywany tylko po akceptacji, SL nigdy nie jest pogarszany ani zerowany;
@@ -422,11 +442,19 @@ Pozostałe commity grupy nie zmieniają wyniku.
 inne ważne potwierdzone setupy. Żadna bramka wejścia nie jest poluzowana. Wejście w setup unieważniony albo po jego oknie przestaje być
 możliwe.
 
-**Decyzja: zmiana zostaje, bo jest bezpieczniejsza.** Wycofanie 1:1:
+**Decyzja: zmiana zostaje, bo jest bezpieczniejsza.** Wycofanie I0750 i I0752 razem z późniejszą poprawką I0750 (`cfe300b`), która
+zmienia ten sam blok `strategies/tracker.py`:
 
 ```
-git revert c84df03 749b636
+git revert cfe300b c84df03 749b636
 ```
+
+- `git revert` cofa commity w podanej kolejności. Gdy `cfe300b` idzie pierwszy, `tracker.py` cofa się bez konfliktu i po trzech
+  krokach jest identyczny ze stanem sprzed `c84df03`. W `tests/test_arch146_w2_strategies_analysis.py` kroki `c84df03` i `749b636` dają
+  konflikt, który trzeba rozwiązać ręcznie (usunąć testy I0750 / I0752, zostawić pozostałe), a potem `git revert --continue`.
+- Samo `git revert c84df03 749b636` daje konflikt także w `tracker.py`, bo `cfe300b` zmienia ten sam blok.
+- To nie jest powrót 1:1 do bazy: część różnicy wyborów (+1 / −1) pochodzi z I0749 (`c087f25`), który zostaje.
+- Po cofnięciu trzeba ponownie uruchomić `tools/golden_run.py replay` i `compare` z bazą.
 
 Wycofanie przywraca błąd: bot znów może wejść w setup unieważniony.
 
@@ -470,19 +498,19 @@ Kategorie powodów S0:
 | D2 (I0141) | nie wdrożone | nowe wejście (O7 + podwójna prowizja w sizingu SH) | flaga `costs.unified_v2` razem z O2 |
 | D3 (I0142) | nie wdrożone | fail-open: semantyka `cost_price` zmienia etykiety Quant i progi HOLD | razem z D2 |
 | D4 (I0143) | tylko wariant zaostrzający (`e59da42`, `244fdc8`): FEAT-1 bit w bit, FEAT-3/FEAT-4 HOLD = OR oceny z reżimem i bez | fail-open w pełnej postaci (sceptyk: zdjęcie HOLD) | brak – pełna wersja nie jest potrzebna |
-| D13 (I0152) | wycofane (`5c679ab`); w fali 2 zostaje tylko szacunek kosztu `claude-fable-5-2` 8/40 USD poza budżetem (`status().cost_estimate_only`) | fallback i budżet: przebieg modelu spoza cennika omijał budżet, a zgodna odpowiedź pod VETO przechodziła jako PASS po przełączeniu na REQUIRED | dopisanie `claude-fable-5-2` do cennika i listy fallback |
-| D22 (I0162) | wycofane (`772450a`), test `TestEventGRUInputUnchangedD22` | nowe wejście: luzowało MODEL_REQUIRED_STALE i bez retreningu zmieniało wejście MetaModelu FEAT-1 i rodziny SEQ_GRU_EVENT | nowa wersja artefaktu Event GRU (cięcie od końca, nowy `feature_schema`) włączana jawnie (też I0362, §4.3) |
+| D13 (I0152) | wycofane (`5c679ab`); wariant bezpieczny z fali 2 też wycofany (`08a7481`); zostaje tylko szacunek kosztu `claude-fable-5-2` 8/40 USD poza budżetem (`status().cost_estimate_only`) | nowe wejście: (1) przy REQUIRED odpowiedź modelu zapasowego po odmowie daje PASS, czyli zlecenie otwierające, którego dziś nie ma; (2) przy domyślnym VETO wycena fable-5-2 wyczerpuje budżet dzienny (domyślnie 3 USD), a DAILY_BUDGET_EXHAUSTED daje AI_NO_VETO, więc wchodzą setupy, które agent by zawetował. Wariant bezpieczny fali 2 dało się obejść tak samo (`08a7481`): fallback odpowiadał wycenionym `claude-opus-5`, a zgodna odpowiedź spod VETO przechodziła jako PASS po przełączeniu na REQUIRED | dopisanie `claude-fable-5-2` do cennika i listy fallback wymaga jednocześnie decyzji o zachowaniu weta przy wyczerpanym budżecie (por. I0867) i o fallbacku przy REQUIRED; cache read fable-5-2 ma osobną cenę 0,20 USD/MTok |
+| D22 (I0162) | wycofane (`772450a`), test `TestEventGRUInputUnchangedD22`; triaż: S2, klasa S0 nadana przy scaleniu fali 1 (`772450a`), więc D22 nie należy do 49 pozycji OPEN S0 z triażu | nowe wejście: luzowało MODEL_REQUIRED_STALE i bez retreningu zmieniało wejście MetaModelu FEAT-1 i rodziny SEQ_GRU_EVENT | nowa wersja artefaktu Event GRU (cięcie od końca, nowy `feature_schema`) włączana jawnie (też I0362, §4.3) |
 
 ### 4.3 Fala 2: 25 pozycji NIE_NAPRAWIONYCH z dopiskiem S0
 
 | Klucz | Sprawa | Dlaczego S0 | Co wdrożono neutralnie / do decyzji |
 |---|---|---|---|
 | I0849 | Etykiety swingów sprzed rozgrzania ATR zależą od ATR ostatniego baru | nowe wejście (SH): trend SH z `structure_v2` | brak; decyzja o zmianie etykiet swingów |
-| I0827 | Stały `structure_key 'KAMA_FLIP:pending'` – S02 po pierwszym wygaśnięciu nie publikuje WATCH/EARLY | nowe wejście (nowe setupy S02 w rankingu) | brak |
-| I0828 | Warunek „higher low” w reakcji S12 jest tautologią | nowe wejście (przesunięcie okna CONFIRMED, zdjęcie CONFLICT); `a85db7c` wycofany w `78382fd` | brak |
-| I0829 | Grupowanie po `event_id` omija histerezę | nowe wejście (zmiana wykonywanego setupu i chwili wejścia) | brak |
-| I0832 | PLAN_REVISED wykrywane progiem 0,15% ceny – SL dryfuje bez nowej wersji | nowe wejście (nowa wersja setupu może zmienić FAIL→PASS bramki ML w ASSIST) | brak |
-| I0863 | Stałe `event_key` S09/S02 łączą niezależne zdarzenia | nowe wejście (nowe sygnały po rozdzieleniu zdarzeń) | brak |
+| I0827 | Stały `structure_key 'KAMA_FLIP:pending'` – S02 po pierwszym wygaśnięciu nie publikuje WATCH/EARLY | nowe wejście (nowe setupy S02 w rankingu) | brak; decyzja, czy rozdzielić `structure_key` kolejnych epizodów S02 (nowe setupy w rankingu, razem z I0863 i I0829) |
+| I0828 | Warunek „higher low” w reakcji S12 jest tautologią | nowe wejście (przesunięcie okna CONFIRMED, zdjęcie CONFLICT); `a85db7c` wycofany w `78382fd` | brak; decyzja o regule reakcji S12 RANGE_RECLAIM |
+| I0829 | Grupowanie po `event_id` omija histerezę | nowe wejście (zmiana wykonywanego setupu i chwili wejścia) | brak; decyzja o regule grupowania po `event_id` i histerezie selektora |
+| I0832 | PLAN_REVISED wykrywane progiem 0,15% ceny – SL dryfuje bez nowej wersji | nowe wejście (nowa wersja setupu może zmienić FAIL→PASS bramki ML w ASSIST) | brak; decyzja o progu PLAN_REVISED razem z wersjonowaniem predykcji ML po `(setup_id, version)` |
+| I0863 | Stałe `event_key` S09/S02 łączą niezależne zdarzenia | nowe wejście (nowe sygnały po rozdzieleniu zdarzeń) | brak; decyzja o rozdzieleniu `event_key` S09/S02 razem z regułą grupowania po `event_id` i histerezą selektora (I0829) |
 | I0116 | Haki testowe w zmiennych środowiskowych działają w produkcyjnych runtime prognoz | fail-open: usunięcie zmiennych zdejmuje wstrzymanie ASSIST Kronos/TSFM | wdrożone: ostrzeżenie `TEST_HOOK_ACTIVE` w dzienniku (`165ec48`); do decyzji usunięcie haków z paczki klienta |
 | I0615 | Scalp A/B = UNAVAILABLE bez procesu workera prognoz (np. `forecast.enabled=false`) | nowe wejście (nowa cecha MetaModelu, zmiana znaczenia `forecast.enabled=false`) | wdrożone: dokładny `reason_code` (FORECAST_DISABLED_NO_WORKER, NO_CANDLE_ENV, WORKER_RESTART, STARTING, NO_DATA) |
 | I0578 | Kandydat SH na żywo nie niesie `atr_m5` – `ctx:risk_atr`, `fcp:*:d_atr` zawsze brakujące w ocenie Quant SH | fail-open: kolumny mogą zdjąć MODEL_QUANT_HOLD | wariant bezpieczny (flaga OFF, OR z oceną bez ATR, nowa wersja cech, razem z I0561/I0562) wymaga zmian w `sh/setup.py` i `evaluation/contract.py` |
@@ -529,7 +557,7 @@ Fala 2 ma 16 takich pozycji: 14 NAPRAWIONYCH i 2 JUŻ_NAPRAWIONE. Do tego dochod
 | Klucz | Klasa | Sprawa | Powód |
 |---|---|---|---|
 | I0086 | S1 | `api/app.py` to monolit (`create_app` ok. 3900 linii, 436 tras) | Fala 2 nie mogła tego zrobić: 7 innych grup edytowało równolegle `api/app.py`. **Zrobione w Etapie 4 (krok B):** 436 handlerów → `api/routes/` (35 modułów, 47 funkcji `register`), trasy i odpowiedzi identyczne. |
-| I0119 | S1 | Specyfikacja XAUUSD (point/tick 0.01, kontrakt 100) zaszyta jako fallback w 25 miejscach | Migracja do jednego `symbol_spec` musi być bit w bit z golden A/SH i dotyka ścieżek TP/BE realnych pozycji. Jest tylko test zapadkowy, który pilnuje, żeby liczba fallbacków nie rosła (`3977bfb`). Pozycja zostaje otwarta. |
+| I0119 | S1 | Specyfikacja XAUUSD (point/tick 0.01, kontrakt 100) zaszyta jako fallback: 26 literalnych fallbacków w 19 plikach (stan fali 2, lista w teście zapadkowym `3977bfb`; zgłoszenie podawało 25 miejsc) | Migracja do jednego `symbol_spec` musi być bit w bit z golden A/SH i dotyka ścieżek TP/BE realnych pozycji. Jest tylko test zapadkowy, który pilnuje, żeby liczba fallbacków nie rosła (`3977bfb`). Pozycja zostaje otwarta. |
 
 ## 6. Komponenty NOT_IMPLEMENTED i NO_SPEC
 
@@ -552,7 +580,8 @@ z fali 2: I0220 (mapowanie pozycji RL_PPO) i I0338 (trening rankera dt-ranker).
 
 ## 7. Etap 4 – obszary
 
-Szczegóły: `docs/arch146/ETAP4_KONSOLIDACJA.md`. Golden w każdym obszarze jest identyczny względem `final_wave_cf5d941`
+Szczegóły: `docs/arch146/ETAP4_KONSOLIDACJA.md` (z równoległej gałęzi dokumentacji Etapu 5, commit `a07b1c4`; w tej gałęzi pojawi
+się po jej scaleniu). Golden w każdym obszarze jest identyczny względem `final_wave_cf5d941`
 (`replay_A_strategies`, `replay_B_pack_summary`, `replay_B_pack_report`).
 
 Kolumny „Wpisy `moved`” i „Wpisy `not_done`” to liczby wpisów w wynikach obszaru. Kilka wpisów `moved` to uwagi typu „bez zmian, już
@@ -591,7 +620,7 @@ w Runtime”, a nie przeniesienia.
 | Go (desktop) | `go vet ./...`, `go test ./...` | OK |
 | Frontend | `npx tsc --noEmit`, `npm run build` (vite) | OK; `frontend/dist` przebudowany i zacommitowany |
 | integration_matrix | `python tools/integration_matrix.py --check` | 28/37 – brakujące to wyłącznie strony/testy UI 1.33 usunięte przy przebudowie interfejsu 1.42 (macierz archiwalna, opisane w narzędziu) |
-| models check (smoke + live 60 s, środowiska modeli i oficjalne wagi) | `python -m masterquo models check --smoke --live 60` (`env_all.sh`) | pierwszy przebieg: DZIAŁA 114, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, BŁĄD 1 (`analysis:montecarlo` – nieaktualny smoke sprzed D11, poprawiony w `bd0d842`); przebieg końcowy: `docs/arch146/etap5/models_check_smoke_live.*` |
+| models check (smoke + live 60 s, środowiska modeli i oficjalne wagi) | `python -m masterquo models check --smoke --live 60` (`env_all.sh`) | pierwszy przebieg: DZIAŁA 114, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, BŁĄD 1 (`analysis:montecarlo` – nieaktualny smoke sprzed D11, poprawiony w `bd0d842`). Przebieg końcowy (2026-11-28 11:43 UTC, po `bd0d842` i `33a18bc`, czyli poprawce fałszywego BŁĘDU smoke `lab:TREE` przy wyniku 0.0): 126 komponentów, DZIAŁA 115, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, bez BŁĘDU. Zapis: `docs/arch146/etap5/models_check_smoke_live.*` z commitu `eb3d217` na gałęzi `claude/architektura-modele-146`; w tej gałęzi `33a18bc` i `eb3d217` pojawią się po scaleniu |
 
 **NIEZWERYFIKOWANE (nie da się tego sprawdzić w tym środowisku):**
 - `agent:claude` – brak klucza Anthropic; kontrakt sprawdzony, wywołanie API nie;
