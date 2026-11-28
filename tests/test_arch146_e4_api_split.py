@@ -423,6 +423,7 @@ def _base() -> dict:
 
 
 # ------------------------------------------------------------------------------------------------------- 1. route table + openapi
+@_env.needs_owner_files("migawka bazy obejmuje edycję OWNER (create_app importuje api/owner_routes.py)")
 class TestRouteTableVsBase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -531,6 +532,7 @@ def _run_probe(flag: str) -> dict:
 
 
 # ---------------------------------------------------------------------------------------------------------- 3. GET responses
+@_env.needs_owner_files("migawka bazy to Runtime edycji OWNER z trasami /api/v1/owner/* (api/owner_routes.py)")
 class TestGetResponsesVsBase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -554,6 +556,7 @@ class TestGetResponsesVsBase(unittest.TestCase):
 
 
 # ------------------------------------------------------------------------------------------------------------ 4. routes inventory
+@_env.needs_owner_files("routes_inventory.routes(\"OWNER\") importuje api/owner_routes.py")
 class TestRouteInventoryVsBase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -649,6 +652,7 @@ class TestRoutesPackage(unittest.TestCase):
         self.assertIn('if rt.license.edition == "OWNER":\n        from ..owner_routes import register as _register_owner_routes', lic)
         self.assertEqual({p.name for p in (api / "routes").glob("*.py") if "owner_routes" in p.read_text(encoding="utf-8")}, {"licensing.py"})
 
+    @_env.needs_owner_files("porównanie z aplikacją edycji OWNER (api/owner_routes.py)")
     def test_client_edition_builds_without_owner_routes(self):
         td = _env.TempData()
         try:
@@ -689,6 +693,7 @@ class TestRoutesPackage(unittest.TestCase):
         self.assertEqual(len(R.REGISTRATION), len(set(R.REGISTRATION)))
         self.assertTrue(all(fn.__name__.startswith("register") for fn in R.REGISTRATION))
 
+    @_env.needs_owner_files("create_app edycji OWNER importuje api/owner_routes.py")
     def test_each_create_app_call_gets_its_own_shared_helpers(self):
         import inspect
 

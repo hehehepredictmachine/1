@@ -36,6 +36,7 @@ class TestFrontend4Audit146(unittest.TestCase):
         self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-3000:])
         self.assertIn(f"{case} OK", r.stdout)
 
+    @_env.needs_owner_files("test JS importuje frontend/src/features/system/LicenseGeneratorPanel.tsx")
     def test_lic_check_object_user(self):            # chunk_48#0
         self._case("lic_check_object_user")
 

@@ -57,6 +57,7 @@ def health():
         return False
 
 
+@_env.skip_client("/api/v1/sh* (ewaluacja SCALPING / HEDGING silnika)")
 class TestSHApi(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

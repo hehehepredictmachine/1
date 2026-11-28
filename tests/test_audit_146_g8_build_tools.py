@@ -279,6 +279,7 @@ class TestOwnerKeyForms(ZipCase):
             probs = self.probs({rel: data})
             self.assertIn(f"{rel}: PMW_OWNER_PRIVATE_KEY", probs, rel)
 
+    @_env.needs_owner_files("verify_release.owner_seed_markers czyta klucz przez licensing/owner.owner_dir (bez modułu: [] - zamierzone)")
     def test_seed_of_the_owner_key_on_this_machine_is_found_in_any_form(self):
         kd = self.dir / "owner"
         kd.mkdir()

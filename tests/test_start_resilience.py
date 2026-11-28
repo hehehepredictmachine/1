@@ -36,6 +36,7 @@ class TestStartResilience(unittest.TestCase):
         return subprocess.Popen([sys.executable, "-c", code], env=env, cwd=str(_env.ROOT / "backend"),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
+    @_env.skip_client("start_failures w /api/v1/health wypełnia start silnika (bez licencji start czeka na aktywację)")
     def test_failing_subsystem_does_not_stop_the_engine(self):
         self.assertIsNone(health(), f"port {PORT} busy")
         td = TempData()

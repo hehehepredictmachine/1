@@ -207,6 +207,7 @@ class TestResearchScriptsAreNotPackaged(unittest.TestCase):
 class TestWizardAssetGeneratorArchived(unittest.TestCase):
     ROOT = _env.ROOT
 
+    @_env.repo_only("archive/ui_1_41", "zarchiwizowany generator UI 1.41")
     def test_generator_moved_to_archive_with_the_1_41_ui(self):
         self.assertFalse((self.ROOT / "tools" / "wizard_assets.py").exists())
         self.assertFalse((self.ROOT / "tools" / "wizard_backgrounds").exists())

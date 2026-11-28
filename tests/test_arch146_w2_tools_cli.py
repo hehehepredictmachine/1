@@ -412,6 +412,7 @@ class TestRouteInventory(unittest.TestCase):
     def tearDownClass(cls):
         cls.td.close()
 
+    @_env.needs_owner_files("routes_inventory.check() buduje trasy edycji OWNER (api/owner_routes.py)")
     def test_inventory_matches_app(self):
         self.assertTrue(self.RI.OUT.exists(), "brak docs/arch146/routes_inventory.json")
         self.assertEqual(self.RI.check(), [], "odśwież: python tools/routes_inventory.py")
@@ -443,6 +444,7 @@ class TestRouteInventory(unittest.TestCase):
             self.assertIn("POST /api/v1/kill", text)
         self.assertIn("/api/v1/kill", self.RI.__doc__)
 
+    @_env.needs_owner_files("routes_inventory._app(\"OWNER\") importuje api/owner_routes.py")
     def test_offline_data_dir_only_when_unset_and_removed_at_exit(self):
         # uwaga recenzenta: os.environ.setdefault("MASTERQUO_DATA_DIR", tempfile.mkdtemp(...)) tworzył katalog przy KAŻDYM wywołaniu
         # (także przy ustawionej zmiennej) i nigdy go nie usuwał (tools/routes_inventory.py, tools/model_map.py, tools/model_docs.py)
@@ -477,6 +479,7 @@ class TestRouteInventory(unittest.TestCase):
         self.assertFalse(rx.search("'/api/v1/manual/intents/x/execute-more'"))
 
 
+@_env.needs_owner_files("create_app na atrapie edycji OWNER importuje api/owner_routes.py")
 class TestExecutionRoutesGuarded(unittest.TestCase):
     """I0113 contract: every EXECUTION route needs the session cookie, the CSRF token and an allowed Origin - without them the handler
     (and the order path behind it) is never reached. Positive control: with all three the mocked service IS called."""
@@ -519,6 +522,7 @@ class TestExecutionRoutesGuarded(unittest.TestCase):
         self.rt.gateway.execute.assert_called_once_with("MQD-X", initiated_by="USER")
 
 
+@_env.needs_owner_files("create_app na atrapie edycji OWNER importuje api/owner_routes.py")
 class TestExecuteRouteSignalsPaper(unittest.TestCase):
     """I0113 contract: POST /api/v1/execute through the route on the terminal simulator - SIGNALS blocks, PAPER fills on paper; in neither
     mode does the route reach order_send."""

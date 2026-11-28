@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import _env  # noqa: F401
+import _env
 from _env import TempData, wait_for
 
 _REAL_SLEEP = time.sleep
@@ -181,6 +181,7 @@ class TestExportRedactsOwnerKey(unittest.TestCase):
         seed = "3c" * 32                                    # dummy seed (not a real key), built at run time
         return KEY_HEADER + "\n" + "seed: " + seed + "\npublic: " + "00" * 32 + "\n", seed
 
+    @_env.needs_owner_files("nagłówek klucza KEY_HEADER z licensing/owner.py")
     def test_owner_private_key_is_redacted_and_detected(self):
         from masterquo.exports.core import REDACTED, Redactor
         text, seed = self._key_text()

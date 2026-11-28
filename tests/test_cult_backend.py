@@ -124,6 +124,7 @@ def health():
         return False
 
 
+@_env.skip_client("zasoby, szablony Telegrama i presety przez API")
 class TestApi(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -10,7 +10,7 @@ import importlib.util
 import subprocess
 import unittest
 
-import _env  # noqa: F401
+import _env
 from _env import ROOT
 from masterquo.exports import core as EC
 
@@ -27,6 +27,7 @@ HEADER = "PMW-OWNER-ED25519-" + "PRIVATE-KEY v1"
 
 
 class TestClientPackageMarkers(unittest.TestCase):
+    @_env.needs_git("lista plików backend/ z git ls-files (paczkę klienta sprawdza build_release / verify_release.client_problems)")
     def test_backend_files_of_the_client_package_carry_no_owner_marker(self):
         vr = _verify_release()
         files = subprocess.run(["git", "-C", str(ROOT), "ls-files", "backend"], capture_output=True, text=True, check=True).stdout.split()

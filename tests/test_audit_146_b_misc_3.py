@@ -34,7 +34,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest import mock
 
-import _env  # noqa: F401
+import _env
 from _env import TempData
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -176,6 +176,8 @@ class TestEdition(unittest.TestCase):
             self.assertEqual(E.edition(), "OWNER")
             self.assertTrue(E.dev_overrides())
 
+    @unittest.skipIf(_env.CLIENT_MARKER.exists() and not _env.GIT_REPO,
+                     "paczka klienta: znacznik licensing/_edition.py dopisuje do niej build (zamierzone) - test dotyczy repozytorium")
     def test_repository_has_no_client_marker(self):
         from masterquo.licensing import edition as E
         self.assertFalse(E._CLIENT_MARKER.exists())
@@ -210,6 +212,7 @@ class TestGateRace(unittest.TestCase):
         self.e.__exit__()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    @_env.needs_owner_files("klucze podpisuje licensing/signing.py")
     def test_monitor_does_not_restore_the_old_key(self):
         from masterquo.licensing import gate as G
         from masterquo.licensing import signing as SG
@@ -239,6 +242,7 @@ class TestGateRace(unittest.TestCase):
         self.assertEqual(G._iso(0), "1970-01-01T00:00:00Z")
 
 
+@_env.needs_owner_files("generator licencji licensing/owner.py")
 class TestOwnerGenerator(unittest.TestCase):
     def setUp(self):
         from masterquo.licensing.owner import OwnerLicenses
