@@ -130,8 +130,9 @@ strażnik pokrycia etykiet, magazyny i adaptery widoku ledgerów na wierszach za
 **Uwagi recenzji, które zostały:** skan nie widzi G7 SMC Radar (`research/g7.py`: `PMW_G7_SRC_PORT_V2` / `_V1`, kolumny `rm:g7_*` są
 wejściem MetaModeli Quant) – brak wpisu w `SCHEMAS` i `NOT_REGISTERED`; `evaluation/service.py` zapisuje `feature_schema=K.VERSION`
 (`PMW-EVAL-CONTRACT-1`) – wartość nie-literał, `resolve()` zwraca `None`; `sdformer_runtime/data.py` poza `SCAN_ROOTS`
-(`features/schemas.py:839`); filtr instrumentu w `records()` nie zawęża ledgerów bez kolumny instrumentu; docstring `_read_jsonl` przypisuje
-właścicielowi asge pomijanie urwanej linii, którego właściciel nie robi.
+(`features/schemas.py:839`); filtr instrumentu w `records()` nie zawęża ledgerów bez kolumny instrumentu; docstring `_read_jsonl`
+(`ledgers/view.py:494-495`) przypisuje właścicielowi asge pomijanie także linii z urwanym znakiem UTF-8; właściciel pomija tylko linię z błędem JSON
+(`apollo/asge.py:181-184`), a urwany znak przerywa jego odczyt poza `try` (`for line in f` w trybie tekstowym, `apollo/asge.py:179-180`).
 
 ## 3. Trening – `locks.py` PMW-LOCKS-1, `contracts/promotion.py`, `contracts/dataset_ref.py`
 
@@ -174,8 +175,12 @@ procesu, 144 kombinacje polityki D6, 240 manifestów i 240 katalogów DatasetRef
 
 **Uwagi recenzji, które zostały:** wskaźniki aktywacji lab / mm / Monte Carlo wołają `RIO.file_lock(RIO.lock_for(...))`, nie
 `locks.registry_lock` (ta sama implementacja, bez nazwy usługi); `lock_spec` / `LOCKS` są opisowe – kod produkcyjny importuje
-`masterquo.locks` bezpośrednio. Spostrzeżenie poza obszarem: start treningu z panelu sprawdza właściciela `RUNNING.lock` tylko po pid
-(zachowawcze `TRAINING_ALREADY_RUNNING` przy ponownie użytym pid).
+`masterquo.locks` bezpośrednio. Niepoprawione docstringi `locks.py`: lista „Not locks, kept where they are (listed so that the inventory is
+complete)” (`locks.py:27-30`) wymienia tylko kolejkę TrainHub, `MAX_PARALLEL` rodzin i `quant train`, bez 12_ / 17_ `.bat`, CLI TrainHub
+i ML w bocie wobec runnera; `locks.py:5-7` przypisuje usłudze („Each of them is now ONE of the mechanisms below … The old places are thin
+wrappers”) także blokady wskaźników lab / mm / Monte Carlo, które wołają `registry_io.file_lock` bezpośrednio (`lab/protocol.py:372`,
+`:396`, `mm/artifacts.py:126`, `montecarlo/validate.py:342`). Spostrzeżenie poza obszarem: start treningu z panelu sprawdza
+właściciela `RUNNING.lock` tylko po pid (zachowawcze `TRAINING_ALREADY_RUNNING` przy ponownie użytym pid).
 
 ## 4. Producenci – `quant/ids.PRODUCERS`
 
@@ -189,7 +194,7 @@ procesu, 144 kombinacje polityki D6, 240 manifestów i 240 katalogów DatasetRef
   w `quant/inventory._family_rows` → atrybut rodziny `RUNTIME == 'DEEP'`; lista reguł w `catalog.build` → role z `sh/models.REGISTRY`;
   `modelhub/families/service.DELEGATED` i `run.delegated()` → `TRAINHUB_FAMILY_ALIASES` + `EVENT_GRU_FAMILY`;
 * nowe `quant/ids.PRODUCERS` = 126 id → tabela, która je deklaruje (`quant/ids.py:345-371`; tylko metadane, `_ALIAS_TO` / `resolve()` bez
-  zmian); `sh/models`, `modelhub/catalog`, `mm/inventory`, `quant/inventory`, `tools/model_map` opisane jako widoki.
+  zmian); `sh/models`, `modelhub/catalog`, `mm/inventory`, `quant/inventory`, `tools/model_map` opisane jako widoki (model_map z wyjątkiem `CANON`, niżej).
 
 **Dowód neutralności:** golden identyczny dwa razy (`scratchpad/e4prod/golden_c2/cmp.md`, `scratchpad/e4prod/golden_final/cmp.md`); pełny
 zrzut widoków (`catalog.build`, macierz SH, inwentarz Quant JSON / MD, `merge_run` MM, mapa modeli, `required_ids`, aliasy, `DELEGATED`)
@@ -225,8 +230,10 @@ nie zna żadnego z 11 kluczy `CANON`); reguła AST `test_no_second_alias_table` 
 a sprawdzanie literalnych krotek / list / zbiorów obejmuje tylko `VIEW_MODULES` (8 plików, `tests/test_arch146_architecture.py:98-100`)
 i wymaga, by wszystkie elementy były nazwami producentów znanymi `quant/ids.resolve` (bez `:`; `tests/test_arch146_architecture.py:210-213`) –
 lista z jednym obcym elementem przejdzie; `TestViewsIdenticalToBase` jest przypięty do `BASE_COMMIT = "cf5d941"` (`tests/test_arch146_e4_producers.py:30`)
-– każda świadoma zmiana widoku wymaga przesunięcia bazy. Usunięte w `505f75a`: kategoria RULE tylko dla wierszy z rolami
-(`modelhub/catalog.py:219`).
+– każda świadoma zmiana widoku wymaga przesunięcia bazy. Opis w kodzie niepoprawiony: docstring `quant/ids.py:20-22`
+(„none of them declares an id of its own”), komentarz `quant/ids.py:307` („overlay keyed by canonical ids”) i docstring `TestNoSecondIdSource` (`tests/test_arch146_architecture.py:119`)
+nadal zaliczają `tools/model_map` do widoków bez własnych id, wbrew `CANON` (`tools/model_map.py:180-195`). Usunięte w `505f75a`: kategoria
+RULE tylko dla wierszy z rolami (`modelhub/catalog.py:219`).
 
 ## 5. Cykl `analysis↔strategies` i martwy kod
 
@@ -448,8 +455,11 @@ przechodzą. To nie zmiana tras ani handlerów; poprawka należy do testu (pomij
 3. **Dokładność deklaracji (drobne uwagi recenzji):** kompletność `costs.OUTSIDE_RESOLVER` (niezadeklarowane wzory SH / ML i
    `quant/units.CostModel.price_cost_per_unit`; test sprawdza znaczniki zadeklarowanych miejsc, nie kompletność; docstring
    `costs/policy.py:8-9` przypisuje inwentarzowi kompletność – §1) i powód wpisu `sh/replay.py`; G7 i
-   `PMW-EVAL-CONTRACT-1` w rejestrze cech, `sdformer_runtime` poza skanem; filtr instrumentu i docstring `_read_jsonl` w widoku ledgerów;
-   nazwy usługi blokad dla wskaźników lab / mm / MC; reguła AST drugiej tabeli aliasów (słownik z kluczem nieznanym `quant/ids`; krotki tylko
+   `PMW-EVAL-CONTRACT-1` w rejestrze cech, `sdformer_runtime` poza skanem; filtr instrumentu i docstring `_read_jsonl` w widoku ledgerów
+   (urwany znak UTF-8 – właściciel asge pomija tylko błąd JSON – §2); nazwy usługi blokad dla wskaźników lab / mm / MC i docstringi
+   `locks.py:5-7` (wskaźniki lab / mm / MC jako mechanizm usługi) i `locks.py:27-30` (lista „inventory is complete” bez 12_ / 17_ `.bat`,
+   CLI TrainHub i ML w bocie – §3); docstring `quant/ids.py:20-22`, komentarz `:307` i docstring `TestNoSecondIdSource` (model_map bez własnych id, wbrew
+   `CANON` – §4); reguła AST drugiej tabeli aliasów (słownik z kluczem nieznanym `quant/ids`; krotki tylko
    w `VIEW_MODULES` i tylko z samych nazw producentów – §4); docstring `ApiServices`; `TestNoInlineGeometryLeft`
    tylko dla 7 plików; `TestViewsIdenticalToBase` tylko dla projekcji tożsamości widoków i pomijany bez git (§4); korpus
    `TestNoDeadDefinitions` z `frog_wizard_bot/` spoza paczek (§5); migawka Runtime porównuje tylko wątki startowane z wątku głównego (§7);
