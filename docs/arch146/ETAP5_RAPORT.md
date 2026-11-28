@@ -8,7 +8,13 @@ Gałąź `claude/architektura-modele-146`, wersja **1.46.1**, stan na 2026-11-28
   wyniki kontroli (§8, z `CHECKS.md`), opisy obszarów Etapu 4 (§7, z `etap4_*_results.json`) oraz liczby z drzewa git (wersje legacy
   ML, fallbacki I0119, handlery API, linie stosu wykresów, źródło ATR kandydata SH) – skrypt `etap5_numbers_r4.py`; długość
   `create_app` i liczba tras `@app.*` w `api/app.py` na kolejnych rewizjach (AST) – skrypt `r6_create_app.py`;
-- polecenia kroków operacyjnych (§2.0) – sprawdzone w kodzie (`training/runner.py`, CLI modułów) i w `--help`;
+- commity Etapu 4 poza listami obszarów i scalenia (§1, §7) – `git log --format='%h %p|%s' | grep 'Etap 4'` bez `0dabc99` (fala 2b),
+  porównane z listami `commits` w `etap4_*_results.json`;
+- pozycje S2 naprawione częściowo (§4.5) – `wave2_final_status.json`: status NAPRAWIONY, klasa inna niż S0, w `reason` dopisek „S0”
+  (bez cyfry po nim, żeby nie łapać S01–S12);
+- zmiany statusów modeli (§8) – tabela główna `ETAP3_MODELE.md` (126 id) porównana z
+  `git show eb3d217:docs/arch146/etap5/models_check_smoke_live.json` (126 wierszy);
+- polecenia kroków operacyjnych (§2.0) – sprawdzone w kodzie (`training/runner.py`, CLI modułów, `trainhub/pipeline.py`) i w `--help`;
 - decyzje fali 1 – `ETAP2_PROJEKT.md` §7 i `git log` gałęzi (commity „D<n>”, wycofania D13 i D22);
 - komponenty NOT_IMPLEMENTED i NO_SPEC (§6) – `docs/quant/INVENTORY.json`.
 
@@ -36,7 +42,7 @@ Klasy bezpieczeństwa z triażu:
 | Triaż | 869 zgłoszeń: INV 545, AUDYT 161, ETAP1 140, ETAP2 23. Statusy: **OPEN 516**, DUPLICATE 168, NOT_A_BUG 140, ALREADY_FIXED 45. OPEN według klasy końcowej: **S1 276, S2 191, S0 49**. Przed werdyktem sceptyka było S1 279, S2 205, S0 32. Sceptyk ocenił 112 pozycji, a 17 podniósł do S0 (14 z S2, 3 z S1). |
 | Fala 1 | Decyzje D1–D23. **16 wdrożonych**: D1 tylko opisowo, D4 tylko wariant zaostrzający, D11 opisowo, D14 wariant (c), pozostałe (D5–D10, D12, D17, D18, D20, D21, D23) w wariancie (b). **2 wycofane jako S0**: D13 (commit `5c679ab`) i D22 (`772450a`; w triażu S2, klasę S0 nadał przegląd przy scaleniu fali 1). **5 bez zmian w kodzie**: D2 i D3 (S0, do decyzji), D15 (środowisko), D16 (z założenia bez zmian), D19 (informacja). |
 | Fala 2 | 31 grup, **479 pozycji**: 474 pozycje OPEN z triażu oraz P001–P004 i QFENCE dodane w trakcie fali. Fala 2a: 14 grup, 186 pozycji. Fala 2b (obszar chroniony i pliki fali 1): 17 grup, 293 pozycje. |
-| Etap 4 | 8 obszarów konsolidacji (faza 1: koszty, cechy i ledgery, trening, producenci, cykl i martwy kod, DQ; faza 2: composition root, routery API), 37 commitów. Golden identyczny w każdym obszarze. 49 punktów `not_done` opisanych z powodem (§7). |
+| Etap 4 | 8 obszarów konsolidacji (faza 1: koszty, cechy i ledgery, trening, producenci, cykl i martwy kod, DQ; faza 2: composition root, routery API): 37 commitów w obszarach, do tego 2 poprawki recenzji po scaleniu spoza obszarów (`505f75a`, `23cdfb2`, obie zmieniają kod) i 7 scaleń – razem 46 commitów „Etap 4” w `git log`. Golden identyczny w każdym obszarze. 49 punktów `not_done` opisanych z powodem (§7). |
 | 5 | Kontrole końcowe (§8), dokumentacja, ten raport, CHANGELOG 1.46.1. |
 
 **Fala 2 według statusu i klasy (final_safety)**
@@ -67,13 +73,18 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   Fala 2b miała to jako warunek każdej pozycji.
 - W ścieżce zleceń nie ma nowego zlecenia otwierającego. Po stronie wejść zmiany w tej ścieżce dokładają tylko odmowy przed wysłaniem
   (np. I0725, I0782, I0783). Inne wejścia niż dziś mogą się pojawić tylko pośrednio:
-  - przez efekt drugiego rzędu ścieżki A (§2.1, §3): selektor może wybrać inny ważny setup, który przechodzi dzisiejsze bramki;
+  - przez efekt drugiego rzędu ścieżki A (§2.1, §3): selektor może wybrać inny ważny setup, który przechodzi dzisiejsze bramki. Jedna
+    z nich, weto AI w domyślnej polityce VETO, ma znany błąd z bazy przy przełączeniu wyboru (§3, §5);
   - po retreningu i aktywacji (Quant, rodziny, TrainHub: jawnej) albo promocji (legacy ML) nowego modelu, który może zmienić zbiór
     wstrzymań w obie strony (§2.3, §2.4).
 - Przy istniejących pozycjach są nowe wysyłki zamykające i modyfikujące (§2.7):
   - ponawiane wyjście czasowe (I0779);
   - dosyłanie akcji zarządzania, których terminal nie dostał (I0739);
-  - ponawiane zamknięcie nogi hedge (I0740);
+  - ponawiane zamknięcie nogi hedge po odrzuceniu (I0740);
+  - ponawiana redukcja hedge do limitu CAP pakietu po odrzuceniu, z odstępem 5 s, najwyżej 5 prób (I0814);
+  - ponowne żądanie reszty częściowo wykonanej nogi TP pod nowym id, gdy terminal anulował resztę (FOK/IOC) (I0815);
+  - zarządzanie wszystkimi planami SH działa dalej po wyniku OK bez wolumenu; dotąd KeyError co tick zatrzymywał zarządzanie
+    wszystkimi planami (I0812);
   - zarządzanie pozycją SH otwartą mimo wyniku UNKNOWN (I0745).
 
   Bot może więc zamknąć albo zmodyfikować realną pozycję tam, gdzie dotąd utykał.
@@ -110,7 +121,8 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
      - zostawić ASSIST, czyli wstrzymanie wszystkich nowych wejść SH/ACTIVE;
      - albo przejść na SHADOW: `python -m masterquo quant mode SHADOW --instrument XAUUSD`. To zdejmuje wstrzymania Quant.
    - **Wyjście z QFENCE po zebraniu wierszy** (szczegóły: `docs/quant/ROLLBACK.md`). Przy używanej paczce TrainHub TH_RF najpierw
-     retrening i aktywacja TrainHub (pkt 4, I0667), dopiero potem zbieranie wierszy FEAT-4 i trening:
+     retrening TH_RF (`trainhub train … --models TH_RF`, bez tej opcji TH_RF się nie trenuje) i jego aktywacja (pkt 4, I0667), dopiero
+     potem zbieranie wierszy FEAT-4 i trening:
      1. `python -m masterquo quant train --instrument XAUUSD`;
      2. `python -m masterquo quant list --instrument XAUUSD`;
      3. `python -m masterquo quant activate --instrument XAUUSD --task <G…> --version <V>` – najpierw aktywacja nowego modelu;
@@ -148,12 +160,18 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
      - zbiór runu bez duplikatów (I0061);
      - walidacja `MQ-VALIDATION-1.1.0` (I0731);
      - prowizja z historii nigdy niższa niż dotąd (I0735).
-   - **TrainHub** – etykiety z poślizgiem na obu wypełnieniach (I0050), TH_RF z `class_weight` (I0667). Polecenia:
-     `python -m masterquo trainhub train --instrument XAUUSD`, potem ręcznie
-     `python -m masterquo trainhub activate --instrument XAUUSD --model-key <KEY> --version <V>`.
-     Kolejność przy używanej paczce TH_RF: najpierw `trainhub train` i `trainhub activate`, potem zbieranie wierszy FEAT-4 i
-     `quant train` (pkt 1). Kolumna `fc:trainhub:TH_RF:*:edge` jest cechą MetaModelu Quant, więc MetaModel wytrenowany przy starej
-     paczce RF dostałby po jej wymianie na żywo inny rozkład tej kolumny (I0667).
+   - **TrainHub** – etykiety z poślizgiem na obu wypełnieniach (I0050, wszystkie modele TH), TH_RF z `class_weight=None` (I0667).
+     - Samo `python -m masterquo trainhub train --instrument XAUUSD` trenuje tylko modele domyślne TH_BASELINE, TH_LOGREG i TH_HGB
+       (`trainhub/pipeline.py`, `DEFAULTS["models"]`), więc nie daje nowej paczki TH_RF.
+     - TH_RF: `python -m masterquo trainhub train --instrument XAUUSD --models TH_RF` (lista po przecinku, np.
+       `--models TH_LOGREG,TH_HGB,TH_RF`) albo `--profile research` / `--profile full`. Oba profile obejmują TH_RF i pozostałe modele
+       tabelaryczne, z budżetem czasu 1 h / 6 h.
+     - `trainhub train` nigdy nie aktywuje. Klucz i wersję paczki podaje `python -m masterquo trainhub list --instrument XAUUSD`
+       (`model_key` = `<model>_<base_tf>_H<horyzont>`, przy ustawieniach domyślnych `TH_RF_M5_H6`). Potem ręcznie, dla każdej używanej
+       paczki: `python -m masterquo trainhub activate --instrument XAUUSD --model-key <KEY> --version <V>`.
+     - Kolejność przy używanej paczce TH_RF: najpierw `trainhub train … --models TH_RF` i `trainhub activate` paczki TH_RF, potem
+       zbieranie wierszy FEAT-4 i `quant train` (pkt 1). Kolumna `fc:trainhub:TH_RF:*:edge` jest cechą MetaModelu Quant, więc MetaModel
+       wytrenowany przy starej paczce RF dostałby po jej wymianie na żywo inny rozkład tej kolumny (I0667).
    - **Scalp ML / NSS / scalp A–C** – próbki bez znanej prowizji wykluczone (I0045), koszt przez `tick_value` (I0738), prowizja z eksportu
      w `17_TRENING_SCALP_ML.bat` (I0110). Polecenie: `python -m masterquo training run --tasks scalp_A,ml_scalp,neural_scalp`.
      - Runner sam aktywuje tylko scalp A (z nim B, gdy run zapisał model setupu) i tylko run zwalidowany (jakość ZWALIDOWANY_SHADOW
@@ -175,8 +193,9 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
      - Przy roli ASSIST `families activate` odmawia artefaktowi, który nie przechodzi bramki (`ASSIST_GATE`). Wtedy najpierw
        `python -m masterquo families use --instrument XAUUSD --family NLP_SENTIMENT --use SHADOW`, potem activate.
    - **MetaModel Quant** (krok 1) obejmuje też nowe kolumny badawcze `rm:*` (I0803–I0806, I0858), klucz treningu per grupa META-2
-     (I0528), stałe hiperparametry GPR co 24 świece (I0357) i brak kolumny `fc:trainhub:TH_BASELINE` (I0642). Przy używanym TH_RF
-     trenować go dopiero po aktywacji nowej paczki TrainHub (wyżej).
+     (I0528) i brak kolumny `fc:trainhub:TH_BASELINE` (I0642). Przy używanym TH_RF trenować go dopiero po aktywacji nowej paczki
+     TrainHub (wyżej). Retrening nie zmienia cechy `fc:mm:gpr_logret`: Quant czyta dalej prognozę GPR strojoną na każdej świecy, a
+     procedura I0357 (strojenie co 24 świece) działa tylko jako tor SHADOW z `used_by_quant=false` (§4.5).
 
 ### 2.1 Ścieżka A (S01–S12), selektor i tracker
 
@@ -190,6 +209,12 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
 
   **Zaostrza** dla danego setupu. Efekt drugiego rzędu I0750/I0752: wybór albo CONFLICT zwalnia się wcześniej, więc selektor może
   wybrać i, po dzisiejszych bramkach, wykonać inny ważny setup. To jedyna zmiana golden (§3).
+
+  Znany błąd z bazy w jednej z tych bramek (decision_impact I0752, w tej wersji niezmieniony): w polityce VETO (domyślnej:
+  `agent.gate_policy = VETO`, `agent.required_for_entry = True`) setup potwierdzony ponad `agent.ai_wait_seconds` (domyślnie 60 s)
+  temu, bez oceny agenta (`AI_ASSESSMENT_MISSING` / `AI_ASSESSMENT_RUNNING`), dostaje w pierwszej decyzji po przełączeniu wyboru
+  bramkę AI `NOT_REQUIRED` (`AI_NO_VETO_*`), zanim agent go oceni (`agent/service.py`, `gate_for`). Dotyczy każdego przełączenia wyboru,
+  także wyborów zwolnionych przez I0750/I0752. Do decyzji właściciela (§5).
 - **I0852** – S11/S12 bez zapisanego przełącznika handlu nie zaczynają handlować po zmianie samego „scan”. **Zaostrza**. S01–S10 bez
   zmian.
 - **I0757** – klastry stref S/R w `structure()['sr']` mają szerokość ograniczoną tolerancją (MQ-SR-1.1.0). Zmienia się tylko wejście LLM
@@ -286,7 +311,8 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
 - **Rodziny modeli (D5 = I0144, D18 = I0157, I0216, I0396, I0417, I0470, I0395, I0192).** **Zaostrza**:
   - D5: przy roli ASSIST aktywacja i rollback przyjmują tylko artefakt, który przechodzi bramkę ASSIST (APPROVED, dane REAL);
   - D18: rekord niesie `data_kind`, więc rodzina na syntetyce nie zasila cech Quant na rachunku REAL, a jej wstrzymanie ASSIST zostaje;
-  - I0216: zmieniony po aktywacji plik artefaktu daje INCOMPATIBLE (SHADOW) albo BLOCK (REQUIRED);
+  - I0216: zmieniony po aktywacji plik artefaktu daje INCOMPATIBLE bez wczytania pliku (SHADOW) albo BLOCK (REQUIRED). W roli ASSIST
+    zmieniony plik jest dalej wczytywany i liczony jak w 1.45, a rekord dostaje tylko pole `integrity_violation` (S0, §4.5);
   - I0396: TS_ARIMA / TS_SARIMAX jako REQUIRED wymagają zgodnego kierunku (`MODEL_REQUIRED_NOT_CONFIRMING` / `_CONTRARY`);
   - I0417: jawne OFF dla MICROSTRUCTURE usuwa rekord;
   - I0470: artefakt NLP na korpusie syntetycznym nie dostaje ASSIST;
@@ -318,7 +344,8 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   - I0072: model lab syntetyczny znika z migawki Quant na REAL, a jako REQUIRED blokuje;
   - I0787: SI SpikingBrain dostaje nowy profil enkodera, a stare artefakty są INCOMPATIBLE;
   - I0855: badania lab bez zer w miejscu NaN;
-  - I0811 (pamięć IncRegime) i I0357 (GPR do Quant): wartości bit w bit;
+  - I0811 (pamięć IncRegime) i I0357 (GPR do Quant): wartości bit w bit; procedura GPR strojona co 24 świece działa tylko jako tor
+    SHADOW (reszta I0357 – S0, §4.5);
   - D14: notowania SI zapisywane jedną transakcją.
 
   Modele SHADOW. **Zaostrza** przy REQUIRED, poza tym **neutralne**.
@@ -327,23 +354,28 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
 ### 2.5 Prognozy i scalp (SHADOW)
 
 - **Kronos (I0193, I0785, I0786, I0853, I0854):**
-  - I0193: po błędzie CUDA działa przejście na CPU;
+  - I0193: po błędzie CUDA przejście na CPU z resetem cache RoPE; taka prognoza ma kod `GPU_FALLBACK_CPU` i korzysta z niej tylko
+    ASSIST (może zamienić READY na WAIT). Sprawdzone testami na atrapie torch (`tests/test_arch146_w2_kronos.py`, `mock.patch.dict`
+    z `_fake_torch()`); na prawdziwym GPU niezweryfikowane (w środowisku kontroli nie ma GPU);
   - I0785: brak albo uszkodzenie raportu walidacji przy `use=REQUIRED` daje WAIT;
   - I0786: binding zapisuje wybrane pasmo `k`, a dla tych samych plików decyzje są identyczne;
   - I0853, I0854: przy krótkiej historii prognozy powstają wcześniej, ale tylko dla ASSIST, co daje więcej WAIT.
 
   **Zaostrza**.
 - **TSFM (I0200, I0834, I0835, I0836, I0844, I0845; I0864 – S0, wariant zaostrzający):**
-  - I0200: działa fallback GPU → CPU w predykcji;
-  - I0834, I0844: dotrenowany checkpoint Granite jako REQUIRED wstrzymuje wejścia poza instrumentem / TF / horyzontem treningu;
-  - I0835: brak walidacji walk-forward wstrzymuje REQUIRED;
+  - I0200: po trwałym błędzie kontekstu CUDA worker restartuje się na CPU, a prognozy dostają `GPU_FALLBACK_CPU` (na ścieżce ACTIVE
+    wiersz STALE bez wyniku dla każdej roli). Sprawdzone testami na stubie workera (`tests/test_arch146_w2_tsfm.py`); na prawdziwym GPU
+    niezweryfikowane;
+  - I0834, I0844: dotrenowany checkpoint Granite jako REQUIRED wstrzymuje wejścia poza instrumentem / TF / horyzontem treningu. Reszta
+    obu pozycji (m.in. globalny checkpoint w ASSIST i w cechach Quant) – S0, §4.5;
+  - I0835: brak walidacji walk-forward wstrzymuje REQUIRED; ASSIST bez walidacji działa jak dotąd (S0, §4.5);
   - I0836: ścieżka ACTIVE trzyma bramkę REQUIRED jak SH;
   - I0845: `IMPROVED_VS_BASE` wymaga minimalnej próby;
   - I0864: niepełne pasmo neutralne (brak point/ATR) daje REQUIRED NOT_CONFIRMING.
 
   **Zaostrza**.
 - **Prognozy złota i scalp A (D20 = I0159, D21 = I0160, I0754, I0616, I0025, I0195):**
-  - D20: ręczny activate / rollback odrzuca run REJECTED / INSUFFICIENT_DATA / bez oceny;
+  - D20: ręczny activate odrzuca, a rollback pomija run z oceną walidacji REJECTED / INSUFFICIENT_DATA / bez oceny;
   - D21: horyzont odrzucony w walidacji jest DISABLED, horyzont przez przerwę rynku BLOCKED_DATA;
   - I0754: przy zamrożonym M1 scalp A przestaje być READY 150 s od otwarcia ostatniej świecy (dotąd po TTL 180 s);
   - I0616: worker sprawdza symbol i tick;
@@ -436,14 +468,21 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   utykają:
   - I0714: plan na niezweryfikowanym stanie terminala jest zamrożony (zero akcji, zero OPEN_HEDGE), a stratę rozlicza się po 60 s z
     `verified=False`;
-  - I0740: odrzucone zamknięcie hedge jest ponawiane (maks. 5, co 5 s) i zużywa aktywacje;
-  - I0741, I0742, I0815: zamknięcia mieszczą się w pozostałym wolumenie i runner zamyka właściwy wolumen;
-  - I0812: wejście z niepewnym wynikiem blokuje symbol (ENTRY_UNKNOWN);
+  - I0740: odrzucone zamknięcie hedge jest ponawiane (nowe id, odstęp co najmniej 5 s, najwyżej 5 prób) i zużywa aktywacje;
+  - I0814: odrzucona redukcja hedge do limitu CAP pakietu jest ponawiana (`CAP_RETRY_SECONDS` 5 s, `CAP_RETRY_MAX` 5 w
+    `sh/service.py`), a polityka wariantu jest dalej oceniana. Dotąd po odrzuceniu CAP redukcja i wyjścia polityki stawały;
+  - I0815: reszta częściowo wykonanej nogi TP jest żądana ponownie pod nowym id (`CLOSE_PARTIAL:TP1#2`), tylko gdy terminal ją
+    anulował (FOK/IOC); dotąd noga zostawała REQUESTED na zawsze. Przy wypełnieniu RETURN drugiego zlecenia nie ma, a runner TP3
+    odejmuje tylko niewypełnione żądania;
+  - I0741, I0742: zamknięcia mieszczą się w pozostałym wolumenie – zamknięta baza koszyka nie ożywa przy odczycie planu (I0741),
+    CLOSE_PARTIAL jest ograniczone do `remaining` minus żądania w toku (I0742);
+  - I0812: wynik OK bez wolumenu jest UNKNOWN, a nie DONE. Wejście z takim wynikiem blokuje symbol (ENTRY_UNKNOWN), a zarządzanie
+    wszystkimi planami działa dalej; dotąd KeyError co tick zatrzymywał zarządzanie wszystkimi planami;
   - I0813: Close By rozliczany prawdziwą ceną;
-  - I0814: redukcja CAP działa po odrzuceniu;
   - I0816: stan pozycji nie cofa się z TP2_DONE.
 
-  **Zaostrza** wejścia; zarządzanie jest bezpieczniejsze.
+  **Zaostrza** wejścia. Zarządzanie jest bezpieczniejsze, ale I0740, I0814, I0815 i I0812 dają nowe wysyłki zamykające do realnych
+  pozycji tam, gdzie bot dotąd utykał (§1, LIVE). Żadnego zlecenia otwierającego.
 
 ### 2.8 API, panel, agent, aplikacja Windows
 
@@ -496,6 +535,13 @@ Pozostałe commity grupy nie zmieniają wyniku.
 **Mechanizm.** Setupy unieważnione i wygasłe przestają zajmować wybór selektora. Selektor, którego reguły się nie zmieniły, wybiera wtedy
 inne ważne potwierdzone setupy. Żadna bramka wejścia nie jest poluzowana. Wejście w setup unieważniony albo po jego oknie przestaje być
 możliwe.
+
+**Znany błąd z bazy w bramce weta AI** (decision_impact I0752, w tej wersji niezmieniony; zmiana go nie wprowadza, ale działa przez
+ten sam mechanizm). Efekt drugiego rzędu polega na przełączeniu wyboru (golden: 20 nowych wyborów i 7 wcześniejszych), a nowo wybrany
+setup to istniejący setup, potwierdzony już wcześniej. W polityce VETO (domyślnej) setup potwierdzony ponad `agent.ai_wait_seconds`
+(domyślnie 60 s) temu dostaje w pierwszej decyzji po przełączeniu wyboru bramkę AI `NOT_REQUIRED` (`AI_NO_VETO_*`), zanim agent go
+oceni (`agent/service.py`, `gate_for`). Dotyczy to każdego przełączenia wyboru w bazie, także wyborów zwolnionych przez I0750/I0752.
+To luka w bramce, a nie jej poluzowanie przez tę zmianę. Do decyzji właściciela (§5).
 
 **Decyzja: zmiana zostaje, bo jest bezpieczniejsza.** Wycofanie I0750 i I0752 razem z późniejszą poprawką I0750 (`cfe300b`), która
 zmienia ten sam blok `strategies/tracker.py`:
@@ -607,12 +653,42 @@ Fala 2 ma 16 takich pozycji: 14 NAPRAWIONYCH i 2 JUŻ_NAPRAWIONE. Do tego dochod
 | I0864 | REQUIRED TSFM z niepełnym pasmem: STALE / NOT_CONFIRMING | pierwotny plan (`neutral_band=None` znosił wszystkie wiersze TSFM) |
 | I0867 | ostrzeżenie `BUDGET_NOT_ENFORCEABLE_UNKNOWN_PRICE`, `cost_status` w `last_run_meta` | egzekwowanie budżetu dla modelu bez ceny (przy VETO zamieniłoby weta w AI_NO_VETO) |
 
+### 4.5 S2 naprawione częściowo – reszta S0 do decyzji
+
+Pozycje fali 2 ze statusem NAPRAWIONY i klasą S2, w których `reason` opisuje część planu niewdrożoną jako S0, a istota zgłoszenia
+częściowo zostaje. W §2 są opisane tylko części wdrożone.
+
+| Klucz | Sprawa | Wdrożono | Nie wdrożono (S0) i dlaczego | Do decyzji |
+|---|---|---|---|---|
+| I0216 | Integralność artefaktu rodziny sprawdzana tylko przy aktywacji | `FamilyService._integrity` (`modelhub/families/service.py`) przed każdym liczeniem: zmieniony po aktywacji plik w SHADOW daje INCOMPATIBLE bez wczytania, w REQUIRED BLOCK | w roli ASSIST zmieniony plik (pickle) jest dalej wczytywany i liczony jak w 1.45 (`_artifact`, `predict`), rekord dostaje tylko pole `integrity_violation`. Fail-open: rekord INCOMPATIBLE zdjąłby wstrzymania ASSIST (SH READY→WAIT, MODEL_ASSIST_HOLD). Ryzyko szczątkowe: wczytanie zmienionego pickla | czy w ASSIST odrzucać zmieniony artefakt (zdejmuje HOLD), czy zostawić raport; do tego czasu ręcznie SHADOW / OFF albo ponowna aktywacja nienaruszonego artefaktu |
+| I0834 | Aktywny checkpoint Granite obowiązuje dla wszystkich instrumentów / TF i od razu w ASSIST | `use_restriction CHECKPOINT_SCOPE`: REQUIRED (z ustawień TSFM i z `decision.required_models`) nie potwierdza prognozy spoza instrumentu / TF / horyzontu treningu | BASE dla par spoza zakresu (zmienia prognozy w obie strony, a więc wstrzymania ASSIST i wejścia Quant), przełączenie ról na OBSERVE przy aktywacji, wymóg zgodności dla ASSIST DIRECT_USER_REQUEST – nowe wejście / zdjęcie wstrzymań. Istota zgłoszenia (globalny checkpoint w ASSIST i w Quant) zostaje | jak ograniczyć dotrenowany checkpoint w ASSIST i w cechach Quant |
+| I0844 | Dotrenowany checkpoint Granite użyty poza horyzontem, TF i instrumentem treningu | `finetune_scope` w predykcji; REQUIRED poza zakresem dotrenowania nie potwierdza (wspólne z I0834) | odrzucanie prognoz FINETUNE_SCOPE (bez wartości) – zdjęłoby wstrzymania ASSIST i zmieniło wejścia Quant liczone dziś z prognozy dotrenowanej | razem z I0834 |
+| I0835 | `approval_ok` przepuszcza, gdy raportu dopuszczenia brak albo nie dotyczy instrumentu | REQUIRED bez raportu dopuszczenia (walidacja walk-forward) dla instrumentu wstrzymuje wejścia (ACTIVE MODEL_REQUIRED_UNAVAILABLE, SH WAIT) | ASSIST bez walidacji walk-forward działa jak dotąd – degradacja do OBSERVE zdjęłaby wstrzymania ASSIST | czy ASSIST bez raportu dopuszczenia ma dalej wstrzymywać |
+| I0806 | Kompozyt badawczy podstawia 0.0 za brakujące wejścia ETC i G7 | `_composite_v2` (`research/service.py`): brak wejścia z niezerową wagą daje PARTIAL_INPUTS i `p_event_raw` None, nowa kolumna `research_composite_v2_p_raw`; legacy bez zmian | optymalizator wag (`research/service.py`, `_objective_rows`) dalej uczy się na wierszach legacy (braki jako 0.0). Pominięcie wierszy z brakami zmieniłoby trajektorię wag, a więc `rm:research_composite_p_raw` w istniejących MetaModelach (fail-open) | czy przełączyć optymalizator na wiersze V2, razem z nową kolumną albo wersją cech |
+| I0357 | GPR na żywo strojony na każdej świecy M5, inaczej niż w walk-forward jobu | tor SHADOW procedury walidowanej (strojenie co 24 świece, ledger `gpr_logret:LIVE_RETUNE24`, `used_by_quant=false`) | cecha Quant `fc:mm:gpr_logret` dalej z prognozy strojonej na każdej świecy – zmiana jej wartości mogłaby zdjąć HOLD MetaModelu w ASSIST (fail-open); przełączenie wymaga nowej kolumny albo wersji schematu w `quant/adapters.py` | czy dodać kolumnę / wersję cech dla procedury co 24 świece |
+
+Ten sam skrypt daje 29 pozycji NAPRAWIONYCH spoza klasy S0 z dopiskiem „S0” w `reason`. Poza 6 z tabeli:
+- 7 zostawia tylko część opisaną już gdzie indziej: retencja I0030 (`quote_forecasts` / `quote_outcomes`) i I0039 (ledgery prognoz) –
+  usuwanie historii, S0 (c), jak I0716 / I0730 / I0736 w §4.1 i D14 (b); ujednolicenie polityk nieznanej prowizji I0045 – O7, D2 / D3
+  (§4.2); porty MQL5 bez specyfikacji (S0 g): I0499 (robust_vol), I0505 (enkoder HDC), I0508 (natywne GRU) oraz siatka DOUBLE_RETEST_V2
+  dla BTC I0638 (S0 g);
+- 16 wdrożyło wariant bezpieczny w miejsce wariantu S0 albo usunęło odstępstwo S0 wskazane w recenzji, bez reszty do decyzji w tej
+  pozycji: I0192 (reszta to I0191, §4.3), I0200, I0205, I0558 (reszta to I0559, §4.3), I0642 (stare MetaModele pokrywa QFENCE), I0737,
+  I0740, I0743, I0749, I0752, I0796, I0803, I0824, I0860, I0862, QFENCE.
+
 ## 5. Pozostałe NIE_NAPRAWIONE (bez dopisku S0)
 
 | Klucz | Klasa | Sprawa | Powód |
 |---|---|---|---|
 | I0086 | S1 | `api/app.py` to monolit (`create_app` ok. 4000 linii – 4027 w `c4fff77`, bazie podziału; 436 tras) | Fala 2 nie mogła tego zrobić: 7 innych grup edytowało równolegle `api/app.py`. **Zrobione w Etapie 4 (krok B):** 431 z 436 handlerów → `api/routes/` (35 modułów, 47 funkcji `register…`); w `api/app.py` zostało 5 (`/`, `/assets`, `/static`, `/api/v1/health`, `/api/v1/session`). W kroku B, czyli przed podbiciem wersji `0025646`, tabele tras (OWNER 522, CLIENT 513) i OpenAPI były identyczne z bazą. Hash OpenAPI zależy od wersji aplikacji (`FastAPI(..., version=APP_VERSION)` w `api/app.py`), więc w 1.46.1 różni się od bazy. Odpowiedzi 285 tras GET (jednorazowa sonda, w tym 42 z parametrami ścieżki; `/api/v1/zones/map` pominięta) identyczne poza polami zależnymi od czasu. Wyjątek: `/api/v1/zones/profiles` dała TIMEOUT 30 s po obu stronach, więc jej treści nie porównano. Metod zapisujących (POST/PUT/DELETE) nie porównywano, a stały test podziału sprawdza tylko GET bez parametrów. |
 | I0119 | S1 | Specyfikacja XAUUSD (point/tick 0.01, kontrakt 100) zaszyta jako fallback (zgłoszenie: 25 miejsc). Wyrażenie testu zapadkowego `3977bfb` znajduje 26 literalnych fallbacków w 19 plikach w chwili tego commitu (2026-11-24, w trakcie fali 2). Na końcu fali 2 (`cf5d941`) i w 1.46.1 to samo wyrażenie znajduje 21 w 16 plikach: 5 usunęły I0681/I0687 (`ab090df`, Monte Carlo: 3), I0476 (`c68f3b1`, `quant/adapters.py`) i I0025 (`93cf871`, `scalp/service.py`). Lista `KNOWN` w teście (26 w 19 plikach) działa jako górny limit | Migracja do jednego `symbol_spec` musi być bit w bit z golden A/SH i dotyka ścieżek TP/BE realnych pozycji. Jest tylko test zapadkowy, który pilnuje, żeby liczba fallbacków nie rosła (`3977bfb`). Pozycja zostaje otwarta. |
+
+Poza triażem i falą 2 zostaje jeden znany błąd z bazy, opisany w decision_impact I0752 (tam: „zgłoszony jako osobne zadanie”); w tej
+wersji żaden commit go nie zmienia:
+
+| Sprawa | Gdzie | Skutek | Do decyzji |
+|---|---|---|---|
+| Bramka AI w polityce VETO przepuszcza setup przy przełączeniu wyboru, zanim agent go oceni | `agent/service.py`, `gate_for`: setup CONFIRMED bez oceny (`AI_ASSESSMENT_MISSING` / `AI_ASSESSMENT_RUNNING`) i wiek od potwierdzenia ≥ `agent.ai_wait_seconds` (`config.py`, domyślnie 60 s) → `NOT_REQUIRED`, `AI_NO_VETO_*` | VETO jest domyślne (`agent.gate_policy = VETO`, `agent.required_for_entry = True`). W pierwszej decyzji po przełączeniu wyboru setup potwierdzony dawniej niż 60 s temu nie czeka na ocenę agenta. Dotyczy każdego przełączenia wyboru, także zwolnionych przez I0750/I0752 (§3) | czy po przełączeniu wyboru liczyć okno `ai_wait_seconds` od chwili wyboru (więcej PENDING, zaostrzenie), czy zostawić |
 
 ## 6. Komponenty NOT_IMPLEMENTED i NO_SPEC
 
@@ -654,6 +730,13 @@ w Runtime”, a nie przeniesienia.
 | Routery API | 6 | 8 | 3 | `api/app.py` → `api/routes/<domena>.py` (431 z 436 handlerów, 35 modułów, 47 funkcji `register…`; 5 tras zostaje w `api/app.py`), `api/schemas.py`, re-eksport nazw z `masterquo.api.app` | ścieżka pliku `lab:M42_trade_pad` w `quant/ids.EXTRA_PRODUCERS` wskazuje jeszcze `api/app.py`; stały test podziału sprawdza tylko GET bez parametrów |
 | **Razem** | **37** | **67** | **49** | | |
 
+Kolumna „Commity” liczy commity z list `commits` obszarów. W `git log` jest 46 commitów „Etap 4” (bez `0dabc99` z fali 2b): 37 z
+obszarów, 7 scaleń (`bf19cad`, `282266f`, `949f00c`, `666d146`, `72ea1d7`, `280b6f1`, `082575f`) i 2 poprawki recenzji po scaleniu
+spoza obszarów, obie zmieniające kod:
+- `505f75a` – kategoria RULE tylko z rolami (`modelhub/catalog.py`), strażnik martwego kodu pominięty w paczce klienta, stałe
+  przypadki geometrii eksportu (testy);
+- `23cdfb2` – migawka Runtime pomijana w edycji KLIENTA, `wf32_routes` ładuje runtime tylko przy `api_services` (`api/wf32_routes.py`).
+
 ## 8. Wyniki kontroli (z CHECKS.md)
 
 **Środowisko kontroli:**
@@ -682,10 +765,15 @@ w Runtime”, a nie przeniesienia.
 - `extind:IQ_GOLD_GANN` i `extind:IQ_STAR_LINES` – natywne wskaźniki MQL5 Market działają tylko w terminalu MT5 na Windows z licencją;
   strona bota sprawdzona na kopercie syntetycznej.
 
-**Zmiany statusów względem Etapu 3:**
-- BŁĄD → DZIAŁA: `rule:news`, `family:TS_ARIMA`, `TS_SARIMAX`, `VOL_GARCH`, `MICROSTRUCTURE`, `KALMAN_LS`, `BREAKOUT`, `SEQ_LSTM`,
-  `SEQ_GRU`, `NLP_SENTIMENT`;
-- NIEZWERYFIKOWANY → DZIAŁA: `kronos:Kronos-small`, `tsfm:chronos2`, `granite_ttm`, `tirex2`, `quant:tabicl_v2`.
+**Zmiany statusów względem Etapu 3** (tabela główna `ETAP3_MODELE.md` wobec przebiegu końcowego `eb3d217`, 126 id po obu stronach):
+- BŁĄD → DZIAŁA (11): `rule:news`, `family:TS_ARIMA`, `TS_SARIMAX`, `VOL_GARCH`, `MICROSTRUCTURE`, `KALMAN_LS`, `BREAKOUT`, `SEQ_LSTM`,
+  `SEQ_GRU`, `NLP_SENTIMENT` oraz `analysis:montecarlo` – ten ostatni dopiero w przebiegu końcowym, po `bd0d842`; w pierwszym przebiegu
+  Etapu 5 był jeszcze BŁĘDEM (stąd DZIAŁA 114);
+- NIEZWERYFIKOWANY → DZIAŁA (5): `kronos:Kronos-small`, `tsfm:chronos2`, `granite_ttm`, `tirex2`, `quant:tabicl_v2`;
+- NAPRAWIONY → DZIAŁA (4): `flow:markov3`, `mm:ste_flownet_ret`, `research:sdformerflow`, `si:MQ_MINIROCKET_RIDGE_V2`. Podsumowanie
+  Etapu 3 liczy je już jako DZIAŁA (99 = 95 DZIAŁA + 4 NAPRAWIONY).
+
+Rachunek: 99 + 11 + 5 = 115 (pierwszy przebieg: 99 + 10 + 5 = 114). Pozostałe statusy bez zmian.
 
 „DZIAŁA” oznacza, że działa ścieżka techniczna (trening → artefakt → predykcja → kontrakt, ścieżka na żywo) na danych SYNTHETIC_TEST.
 Nie mówi nic o jakości modelu.

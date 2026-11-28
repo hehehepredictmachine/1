@@ -14,7 +14,8 @@ Zasady:
 - w ścieżce zleceń nie ma nowego zlecenia otwierającego (po stronie wejść są tylko dodatkowe odmowy przed wysłaniem). Inne wejścia niż
   dziś mogą się pojawić tylko pośrednio: przez efekt drugiego rzędu ścieżki A (selektor może wybrać i, po dzisiejszych bramkach,
   wykonać inny ważny setup; niżej i `docs/arch146/ETAP5_RAPORT.md` §3) albo po retreningu i jawnej aktywacji lub promocji nowego modelu.
-  Są też nowe wysyłki zamykające i modyfikujące istniejące pozycje: ponowienia I0779, I0739, I0740 i zarządzanie I0745
+  Są też nowe wysyłki zamykające i modyfikujące istniejące pozycje: ponowienia I0779, I0739, I0740, I0814 (redukcja hedge CAP) i
+  I0815 (reszta częściowo wykonanej nogi TP), wznowione zarządzanie planami SH po wyniku OK bez wolumenu (I0812) i zarządzanie I0745
   (`docs/arch146/ETAP5_RAPORT.md` §2.7);
 - `backend/vendor/` bez zmian;
 - kontrakty publiczne bez zmian, są tylko dodatki;
@@ -31,8 +32,8 @@ Zasady:
       grupę, zwykle tygodnie.
     * Do tego czasu właściciel wybiera: zostawić wstrzymanie albo przejść na SHADOW
       (`python -m masterquo quant mode SHADOW --instrument XAUUSD`).
-    * Przy używanej paczce TrainHub TH_RF najpierw retrening i aktywacja TrainHub (niżej), dopiero potem zbieranie wierszy i
-      `quant train` (I0667: kolumna TH_RF jest cechą MetaModelu).
+    * Przy używanej paczce TrainHub TH_RF najpierw retrening TH_RF (`trainhub train … --models TH_RF`, niżej) i jego aktywacja,
+      dopiero potem zbieranie wierszy i `quant train` (I0667: kolumna TH_RF jest cechą MetaModelu).
     * Potem kolejno:
       1. `python -m masterquo quant train --instrument XAUUSD`;
       2. `python -m masterquo quant activate --instrument XAUUSD --task <G…> --version <V>`;
@@ -52,7 +53,9 @@ Zasady:
   * **Zalecane retreningi** (nowa semantyka działa tylko w nowych modelach, stare dostają wejście jak dotąd):
     * legacy ML – `python -m masterquo training run --tasks ml` (cechy stref `MQ-FEAT-1.3.0`, koszt etykiet `MQ-COST-1.2.0`, walidacja
       `MQ-VALIDATION-1.1.0`);
-    * TrainHub – `python -m masterquo trainhub train --instrument XAUUSD`, potem ręcznie
+    * TrainHub – `python -m masterquo trainhub train --instrument XAUUSD` trenuje tylko domyślne TH_BASELINE, TH_LOGREG i TH_HGB;
+      TH_RF (I0667) wymaga `--models TH_RF` (lista po przecinku) albo `--profile research` / `--profile full`. Potem
+      `python -m masterquo trainhub list --instrument XAUUSD` (klucz i wersja, np. `TH_RF_M5_H6`) i ręcznie
       `python -m masterquo trainhub activate --instrument XAUUSD --model-key <KEY> --version <V>`;
     * scalp ML / NSS – `python -m masterquo training run --tasks scalp_A,ml_scalp,neural_scalp`. Runner sam aktywuje tylko zwalidowany
       scalp A; nowe modele ML scalp i NSS wybiera się ręcznie:
@@ -84,8 +87,9 @@ Zasady:
 * Koszyki: w `scores` sygnału koszyka FOREX (pola z Quant) identyfikator zdarzenia Quant ma nazwę `quant_event_id`. Pole `p_event`
   (ta sama wartość – tekst, nie prawdopodobieństwo) zostaje jako przestarzały alias na tę jedną wersję; zapisane wiersze ledgera
   koszyków bez zmian.
-* **D20/D21 – prognozy złota (gold_candles) i scalp**: ręczny `activate` i `rollback` odrzucają run z oceną walidacji REJECTED /
-  INSUFFICIENT_DATA / bez oceny (`registry_cli` – kod 1 z komunikatem na stderr, `scalp_registry` – kod 2); `list` pokazuje ocenę i znacznik
+* **D20/D21 – prognozy złota (gold_candles) i scalp**: ręczny `activate` odrzuca, a `rollback` pomija run z oceną walidacji REJECTED /
+  INSUFFICIENT_DATA / bez oceny (`registry_cli activate` – kod 1 z komunikatem na stderr; `registry_cli rollback` bez dopuszczonego
+  wcześniejszego runu – kod 2 z komunikatem na stdout; `scalp_registry` activate i rollback – kod 2); `list` pokazuje ocenę i znacznik
   `[niezwalidowany – tylko ręcznie]` (SHADOW_UNVALIDATED – auto-aktywacja go nie wybiera), `validate` zapisuje w `revalidation.json` także
   `admissible`. Adapter prognoz złota publikuje horyzont odrzucony w walidacji jako DISABLED, a horyzont obejmujący przerwę rynku jako
   BLOCKED_DATA (wcześniej READY); horyzonty READY mają kalibrację CALIBRATED_DEV.
@@ -131,7 +135,9 @@ Zasady:
     * w czasie konfliktu LONG/SHORT wybrany setup nie jest wykonywany (I0749);
     * setup unieważniony albo po swoim oknie przestaje być wykonywalny (I0750, I0752) – to jedyna zmiana golden. Efekt drugiego rzędu:
       selektor może wcześniej wybrać i, po dzisiejszych bramkach, wykonać inny ważny setup (golden: 20 nowych wyborów, wybrane
-      potwierdzone sygnały 605 → 607);
+      potwierdzone sygnały 605 → 607). Znany błąd z bazy, niezmieniony: w domyślnej polityce VETO setup potwierdzony ponad
+      `agent.ai_wait_seconds` (60 s) temu dostaje w pierwszej decyzji po przełączeniu wyboru bramkę AI NOT_REQUIRED, zanim agent go
+      oceni – dotyczy też wyborów zwolnionych przez I0750/I0752, do decyzji właściciela (raport §3, §5);
     * S11/S12 handlują tylko z jawnie zapisanym przełącznikiem (I0852).
   * SH i pakiet 20 wariantów:
     * nowe wejścia są wstrzymane w oknie wydarzenia makro HIGH (I0557), przy braku listy pozycji z MT5 w AUTO_DEMO / AUTO_LIVE
@@ -150,6 +156,9 @@ Zasady:
     * ponawiane wyjście czasowe (I0779);
     * dosyłanie akcji, których terminal nie dostał, przez najwyżej 60 s (I0739);
     * ponawiane zamknięcie nogi hedge po odrzuceniu, najwyżej 5 prób z odstępem co najmniej 5 s (I0740);
+    * ponawiana redukcja hedge do limitu CAP pakietu po odrzuceniu, z odstępem 5 s, najwyżej 5 prób (I0814);
+    * ponowne żądanie reszty częściowo wykonanej nogi TP pod nowym id, gdy terminal anulował resztę (FOK/IOC) (I0815);
+    * zarządzanie wszystkimi planami SH działa dalej po wyniku OK bez wolumenu – dotąd KeyError co tick je zatrzymywał (I0812);
     * TP wyrównany do ticka (I0778);
     * zarządzanie pozycji SH z wynikiem UNKNOWN (I0745).
   * Quant:
@@ -160,7 +169,7 @@ Zasady:
     * nowy klucz treningu per grupa (I0528).
   * Prognozy i modele:
     * bramki REQUIRED Kronos / TSFM / Granite są fail-closed (brak raportu walidacji, poza zakresem treningu, niepełne pasmo);
-    * fallback GPU → CPU (I0193, I0200);
+    * fallback GPU → CPU (I0193, I0200) – sprawdzony testami na atrapie torch i stubie workera, na prawdziwym GPU niezweryfikowany;
     * TH_BASELINE nie jest głosem ani cechą (D12, I0642).
   * Agent i aplikacja Windows:
     * odpowiedź na pytanie użytkownika nie zdejmuje weta AI (I0866);
@@ -171,7 +180,8 @@ Zasady:
     * scalp SHADOW – efekt drugiego rzędu I0737: zablokowany kandydat nie zajmuje slotu cooldown, więc późniejszy kandydat może
       dostać READY_SHADOW (sygnał SHADOW, bez zleceń);
     * nowe modele po retreningu i jawnej aktywacji albo promocji – zbiór wstrzymań może się zmienić w obie strony.
-* **Etap 4 – konsolidacja architektury bez zmiany zachowania.** 8 obszarów, 37 commitów, golden identyczny w każdym obszarze:
+* **Etap 4 – konsolidacja architektury bez zmiany zachowania.** 8 obszarów, 37 commitów w obszarach, do tego 2 poprawki recenzji po
+  scaleniu (`505f75a`, `23cdfb2`) i 7 scaleń; golden identyczny w każdym obszarze:
   * koszty: `costs/` (PMW-COSTS-1), 6 torów decyzyjnych przez jeden resolver, inwentarz `OUTSIDE_RESOLVER`;
   * cechy i schematy: `features/schemas.py`;
   * ledgery: `ledgers/view.py`;
@@ -190,7 +200,8 @@ Zasady:
     stopniu także I0749 (`c087f25`, +1 / −1 wyborów).
   * Wynik replayu (20 dni syntetycznych, ziarno 7): potwierdzenia per strategia ≤ bazy (np. S01 49 → 36), portfel AUTO 139 → 136
     transakcji, wybrane potwierdzone sygnały 605 → 607.
-  * Żadna bramka wejścia nie jest poluzowana.
+  * Żadna bramka wejścia nie jest poluzowana. Przełączenie wyboru przechodzi jednak przez znany błąd bazy w bramce weta AI (VETO,
+    `ai_wait_seconds`; wyżej i raport §3).
   * Wycofanie: `git revert cfe300b c84df03 749b636` (`cfe300b` to późniejsza poprawka I0750 w tym samym bloku `tracker.py`). Konflikt
     w `tests/test_arch146_w2_strategies_analysis.py` trzeba rozwiązać ręcznie. I0749 zostaje, więc golden nie wraca dokładnie do bazy;
     po cofnięciu ponownie `tools/golden_run.py replay` i `compare`. Wycofanie przywraca błąd wejścia w setup unieważniony.
@@ -204,6 +215,10 @@ Zasady:
     * D22 (Event GRU – jednostki wyrównane do końca) – luzowała blokadę MODEL_REQUIRED_STALE i bez retreningu zmieniała wejście
       MetaModelu FEAT-1 oraz rodziny SEQ_GRU_EVENT. Wymaga nowej wersji artefaktu Event GRU, włączanej jawnie.
   * 25 pozycji fali 2 NIE_NAPRAWIONYCH z dopiskiem S0 oraz 16 wdrożonych tylko w wariancie bezpiecznym.
+  * 6 pozycji S2 naprawionych częściowo, z resztą S0 do decyzji (raport §4.5): I0216 (w roli ASSIST zmieniony plik artefaktu rodziny
+    jest dalej wczytywany i liczony, jest tylko pole `integrity_violation`), I0834 i I0844 (globalny dotrenowany checkpoint Granite w
+    ASSIST i w Quant), I0835 (ASSIST TSFM bez walidacji walk-forward), I0806 (optymalizator wag kompozytu badawczego na wierszach
+    legacy), I0357 (cecha Quant GPR dalej strojona na każdej świecy).
   * Komponenty NO_SPEC (7) i NOT_IMPLEMENTED (CatBoost) – zgłoszone, nie implementowane: §6 raportu.
 * **Testy (Etap 5, szczegóły: `docs/arch146/ETAP5_RAPORT.md` §8):**
   * pełne testy offline: 3864 testy, 0 porażek, 33 pominięte, lint OK – stan `505f75a` (po fazie 1 Etapu 4), czyli sprzed fazy 2
