@@ -1,11 +1,48 @@
 # CHANGELOG
 
-## W toku (gałąź `claude/architektura-modele-146`, wersja dalej 1.46.0) – jedna architektura + weryfikacja wszystkich modeli
+## 1.46.1 – Apollo23: jedna architektura, weryfikacja i naprawa modeli, fala napraw z triażu
 
-Opis etapów: `docs/arch146/` (ETAP0 stan wyjściowy, ETAP1 diagnoza 140 pozycji, ETAP2 projekt i decyzje D1–D23, ETAP3 tabela modeli).
-Zasady bez zmian: LIVE / Execution Lock / `start_mode` nietknięte, decyzje handlowe bez zmian (golden replay ścieżki A i 20 wariantów SH
-identyczny z Etapem 0), `backend/vendor/` bez zmian, kontrakty publiczne bez zmian (tylko dodatki).
+Data: 2026-11-28. Gałąź: `claude/architektura-modele-146`.
 
+Dokumentacja:
+- raport końcowy: **`docs/arch146/ETAP5_RAPORT.md`**;
+- opis etapów w `docs/arch146/`: ETAP0 (stan wyjściowy), ETAP1 (diagnoza 140 pozycji), ETAP2 (projekt i decyzje D1–D23), ETAP3 (tabela
+  modeli), ETAP4_KONSOLIDACJA, ETAP5_RAPORT.
+
+Zasady:
+- LIVE, Execution Lock i `start_mode` nietknięte: tryb wykonania, `start_mode` i `live_autobind` bez zmian, a w ścieżce zleceń są tylko
+  dodatkowe odmowy przed wysłaniem;
+- `backend/vendor/` bez zmian;
+- kontrakty publiczne bez zmian, są tylko dodatki;
+- golden replay ścieżki A i 20 wariantów SH jest identyczny z Etapem 0 poza jedną opisaną zmianą ścieżki A (niżej);
+- Etap 4 jest identyczny względem stanu po falach napraw.
+
+* **Kroki operacyjne po aktualizacji** (polecenia: `docs/arch146/ETAP5_RAPORT.md` §2.0):
+  * **Quant w ASSIST (QFENCE).** Dotyczy tylko instalacji z jawnie włączonym ASSIST; domyślnie Quant działa w SHADOW.
+    * Aktywny MetaModel wytrenowany przed 1.46.1 wstrzymuje każde nowe wejście SH i ACTIVE (`QUANT_REVALIDATION_REQUIRED`), dopóki nie
+      zastąpi go model wytrenowany przez 1.46.1.
+    * Nowy model trenuje się wyłącznie na wierszach `PMW-QUANT-FEAT-4`. Potrzeba co najmniej DEV 300 + CAL 100 + TEST 100 wierszy na
+      grupę, zwykle tygodnie.
+    * Do tego czasu właściciel wybiera: zostawić wstrzymanie albo przejść na SHADOW
+      (`python -m masterquo quant mode SHADOW --instrument XAUUSD`).
+    * Potem kolejno:
+      1. `quant train`;
+      2. `quant activate --task <G…> --version <V>`;
+      3. `quant rollback --task <stary task_hash>`, powtarzać, aż klucz zniknie z `active`;
+      4. ewentualnie `quant mode ASSIST --confirm`.
+
+      Ten sam retrening zdejmuje ostrzeżenie D21.
+  * **Kontekst wskaźników (`SCALP_INDICATOR_CONTEXT_V2`).** Stare artefakty abstynują (ABSTAIN). Retrening:
+    `python -m masterquo indicator-context train --asset XAUUSD`, potem `indicator-context activate`. Zamiennie:
+    `python -m masterquo training run --tasks indicator_context`.
+  * **Structure Intelligence – SpikingBrain (I0787).** Stare artefakty są INCOMPATIBLE. Retrening:
+    `python -m masterquo training run --tasks structure_intelligence`.
+  * **Zalecane retreningi** (nowa semantyka działa tylko w nowych modelach, stare dostają wejście jak dotąd):
+    * legacy ML – `training run --tasks ml` (cechy stref `MQ-FEAT-1.3.0`, etykiety `MQ-LABEL-1.1.0`, walidacja `MQ-VALIDATION-1.1.0`);
+    * TrainHub – `trainhub train`, potem ręczny `trainhub activate`;
+    * scalp ML / NSS – `training run --tasks scalp_A,ml_scalp,neural_scalp`;
+    * lab – `training run --tasks lab`;
+    * NLP_SENTIMENT – `families train --family NLP_SENTIMENT`.
 * **`python -m masterquo models check [--smoke] [--live S]`** + `43_MODELE_KONTROLA.bat` – jedna kontrola zdrowia wszystkich modeli z rejestru
   kanonicznego: rejestr i jego deklaracja stanu, środowisko modelu, import, smoke (trening → artefakt → predykcja → kontrakt na danych
   SYNTHETIC_TEST, w folderze tymczasowym), ścieżka na żywo (Runtime demo na symulatorze, tryb PAPER/SIGNALS sprawdzany). Brak środowiska /
@@ -38,7 +75,11 @@ identyczny z Etapem 0), `backend/vendor/` bez zmian, kontrakty publiczne bez zmi
   pokazują „wymaga retreningu/rewalidacji (D21)”. Retrening: `python -m masterquo quant train --instrument XAUUSD` (najlepiej po zebraniu
   w ledgerze Quant wierszy zapisanych po tej zmianie), potem `quant list` i `quant activate --instrument XAUUSD --task <H> --version <V>`
   dla wersji VALIDATED_SHADOW; ostrzeżenie znika dla modelu wytrenowanego po zmianie.
-* Do decyzji właściciela (nie wdrożone): `docs/arch146/ETAP2_PROJEKT.md` §7, D1–D23.
+  Fala 2b dodała dwie zmiany:
+  * QFENCE: taki model w aktywnym ASSIST wstrzymuje każde nowe wejście aż do retreningu;
+  * I0528: nowe modele mają klucz grupy `G…` w `--task`.
+
+  Pełna kolejność kroków jest wyżej, w „Krokach operacyjnych”.
 * **Quant – wersjonowana semantyka cech `PMW-QUANT-FEAT-3`** (D4, D8, D9): nowe wiersze ledgera i nowe MetaModele mają poprawione
   znaczenie cech (Kalman `*_CANDIDATE` = 0, DXY STALE = maska, kandydat SH koordynatora z reżimem migawki SH). Istniejące artefakty
   FEAT-1 dostają wejście jak przed 1.46 (bit w bit) i nie są unieważniane.
@@ -52,9 +93,95 @@ identyczny z Etapem 0), `backend/vendor/` bez zmian, kontrakty publiczne bez zmi
   * TabICL bierze z ledgera tylko wiersze FEAT-3 (confidence służy do rankingu i prezentacji, jest poza werdyktem).
   * Powrót do starszej wersji: `docs/quant/ROLLBACK.md` (najpierw rollback aktywnego MetaModelu FEAT-3, bez treningu na ledgerze z
     wierszami FEAT-3).
-* Do decyzji właściciela (nie wdrożone): `docs/arch146/ETAP2_PROJEKT.md` §7, D1–D23. Próbna poprawka D22 (rekord Event GRU liczony z
-  jednostek wyrównanych do końca) została wycofana: luzowała blokadę MODEL_REQUIRED_STALE i bez retreningu zmieniała wejście MetaModelu
-  FEAT-1 oraz rodziny SEQ_GRU_EVENT. Wymaga nowej wersji artefaktu Event GRU włączanej jawnie.
+  * **Stan w 1.46.1** (fala 2, I0561/I0566): bieżącą wersją nowych wierszy ledgera i nowych modeli jest `PMW-QUANT-FEAT-4`, czyli FEAT-3
+    z reżimem kodowanym słownikiem jego źródła (`ctx:regime_sh=*`, `ctx:regime_active=*`).
+    * Licznik `training_evidence` liczy wiersze FEAT-4, a wiersze FEAT-3 zostają w ledgerze, ale nie trenują.
+    * Artefakty FEAT-1 i FEAT-3 dostają swoje wejście bit w bit. W aktywnym ASSIST obowiązuje je QFENCE (patrz „Kroki operacyjne”).
+    * Confidence TabICL ma wpływ `PRESENTATION`, nie bierze udziału w rankingu (I0537).
+* **Fala 2 – naprawy z triażu.** Triaż objął 869 zgłoszeń: OPEN 516, DUPLICATE 168, NOT_A_BUG 140, ALREADY_FIXED 45. Fala 2 to 31 grup
+  i 479 pozycji:
+  - według statusu: NAPRAWIONY 424, JUŻ_NAPRAWIONY 19, DUPLIKAT 9, NIE_NAPRAWIONY 27;
+  - według klasy: S1 272, S2 180, S0 22 (wdrożone wyłącznie w wariancie bezpiecznym albo wcale), bez klasy 5 (P001–P004, QFENCE).
+
+  Najważniejsze zmiany zachowania są zaostrzające albo neutralne dla zleceń, chyba że zaznaczono inaczej. Pełna lista z kluczami i
+  warunkami: `docs/arch146/ETAP5_RAPORT.md` §2.
+  * Ścieżka A:
+    * w czasie konfliktu LONG/SHORT wybrany setup nie jest wykonywany (I0749);
+    * setup unieważniony albo po swoim oknie przestaje być wykonywalny (I0750, I0752) – to jedyna zmiana golden;
+    * S11/S12 handlują tylko z jawnie zapisanym przełącznikiem (I0852).
+  * SH i pakiet 20 wariantów:
+    * nowe wejścia są wstrzymane w oknie wydarzenia makro HIGH (I0557), przy braku listy pozycji z MT5 (I0747), po dziennej stracie
+      liczonej od doby brokera (I0746) i przez pełne okno duplikatów (I0825);
+    * pakiet nie wchodzi na READY sprzed zmiany konfiguracji ani przy brakującym ATR M5 / EMA20 (I0819–I0822).
+  * Ryzyko:
+    * noga hedge, zlecenie w locie i wynik UNKNOWN zajmują miejsce we wspólnym `max_open_positions` (I0721, I0773, I0776);
+    * Close By wchodzi do dziennej straty (I0807);
+    * prowizja z historii nigdy nie spada poniżej dzisiejszej (I0735);
+    * ryzyko pozycji na innym symbolu = max(dziś, symbol pozycji) (I0709).
+  * Wykonanie:
+    * zmiana trybu między walidacją a wysyłką nie wysyła zlecenia (I0725);
+    * wejścia ręczne podlegają limitowi ryzyka i strażnikowi portfela (I0782), a jedna intencja daje jedno wejście (I0783);
+    * rozliczenie w `trades` jest pełniejsze (I0711, I0712, I0726, I0727).
+  * Zarządzanie istniejącą pozycją – bezpieczniejsze, ale bot może teraz zamknąć albo zmodyfikować realną pozycję tam, gdzie dotąd utykał:
+    * ponawiane wyjście czasowe (I0779);
+    * dosyłanie akcji, których terminal nie dostał, przez najwyżej 60 s (I0739);
+    * TP wyrównany do ticka (I0778);
+    * zarządzanie pozycji SH z wynikiem UNKNOWN (I0745).
+  * Quant:
+    * QFENCE;
+    * REQUIRED `quant:metamodel` respektuje HOLD (I0771);
+    * rekordy producentów nie są READY na nieważnych danych (DXY STALE, Kalman bez danych, lab syntetyczny, scalp A innego
+      instrumentu …);
+    * nowy klucz treningu per grupa (I0528).
+  * Prognozy i modele:
+    * bramki REQUIRED Kronos / TSFM / Granite są fail-closed (brak raportu walidacji, poza zakresem treningu, niepełne pasmo);
+    * fallback GPU → CPU (I0193, I0200);
+    * TH_BASELINE nie jest głosem ani cechą (D12, I0642).
+  * Agent i aplikacja Windows:
+    * odpowiedź na pytanie użytkownika nie zdejmuje weta AI (I0866);
+    * po czystym zatrzymaniu silnik nie jest automatycznie uruchamiany ponownie (I0715).
+  * Wyjątek, który może dać więcej sygnałów: wyłącznie sygnały i tickety ręczne koszyków CRYPTO (MANUAL_ONLY, bez zleceń MT5; I0765,
+    I0767, I0768).
+* **Etap 4 – konsolidacja architektury bez zmiany zachowania.** 8 obszarów, 37 commitów, golden identyczny w każdym obszarze:
+  * koszty: `costs/` (PMW-COSTS-1), 6 torów decyzyjnych przez jeden resolver, inwentarz `OUTSIDE_RESOLVER`;
+  * cechy i schematy: `features/schemas.py`;
+  * ledgery: `ledgers/view.py`;
+  * DQ: `data/quality.py` (PMW-DQ-CORE-1);
+  * blokady treningu: `locks.py` (PMW-LOCKS-1);
+  * DatasetRef i polityka promocji: `contracts/`;
+  * producenci: `quant/ids.PRODUCERS` jedynym źródłem id, pozostałe rejestry jako widoki;
+  * cykl i martwy kod: cykl analysis↔strategies zerwany na importach modułowych, strażniki martwego kodu;
+  * composition root: `rt.api_services` w `runtime.py`;
+  * routery API: `api/app.py` → `api/routes/` (436 handlerów, 35 modułów).
+
+  Szczegóły i 49 opisanych punktów `not_done`: `docs/arch146/ETAP4_KONSOLIDACJA.md`.
+* **Zmiana golden ścieżki A** – jedyna w przebudowie; pozostawiona, bo jest bezpieczniejsza.
+  * Przyczyna: I0750 (`c84df03`) i I0752 (`749b636`) – setupy unieważnione i wygasłe przestają zajmować wybór selektora.
+  * Wynik replayu (20 dni syntetycznych, ziarno 7): potwierdzenia per strategia ≤ bazy (np. S01 49 → 36), portfel AUTO 139 → 136
+    transakcji, wybrane potwierdzone sygnały 605 → 607.
+  * Żadna bramka wejścia nie jest poluzowana.
+  * Wycofanie: `git revert c84df03 749b636`. Przywraca błąd wejścia w setup unieważniony.
+* **Nie wdrożone (S0) – do decyzji właściciela.** Lista: `docs/arch146/ETAP5_RAPORT.md` §4, a decyzje D1–D23: `docs/arch146/ETAP2_PROJEKT.md` §7.
+  * 23 pozycje triażu tylko w raporcie.
+  * Decyzje: D2 i D3 nie wdrożone; D1 tylko opisowo; D4 tylko w wariancie zaostrzającym.
+  * Wycofane:
+    * D13 (agent Claude: `claude-fable-5-2` w cenniku i fallbacku) – został tylko szacunek kosztu poza budżetem;
+    * D22 (Event GRU – jednostki wyrównane do końca) – luzowała blokadę MODEL_REQUIRED_STALE i bez retreningu zmieniała wejście
+      MetaModelu FEAT-1 oraz rodziny SEQ_GRU_EVENT. Wymaga nowej wersji artefaktu Event GRU, włączanej jawnie.
+  * 25 pozycji fali 2 NIE_NAPRAWIONYCH z dopiskiem S0 oraz 16 wdrożonych tylko w wariancie bezpiecznym.
+  * Komponenty NO_SPEC (7) i NOT_IMPLEMENTED (CatBoost) – zgłoszone, nie implementowane: §6 raportu.
+* **Testy (Etap 5, szczegóły: `docs/arch146/ETAP5_RAPORT.md` §8):**
+  * pełne testy offline: 3864 testy, 0 porażek, 33 pominięte, lint OK (stan `505f75a`);
+  * golden replay po fazie 1 i fazie 2 Etapu 4 identyczny;
+  * testy API i strażników po fazie 2: 194 OK;
+  * `routes_inventory --check`: ZGODNE (522 trasy OWNER, 513 CLIENT);
+  * `doctor`: brak błędów krytycznych;
+  * `quant inventory`: 126 komponentów, 126 sklasyfikowanych, brakujące 0;
+  * `migration_check`: 13/13 PASS (przed podbiciem wersji);
+  * `check_requirements_win`, `go vet` / `go test`, `tsc` i `vite build`: OK;
+  * `integration_matrix`: 28/37 (macierz archiwalna UI 1.33);
+  * `models check --smoke --live 60`, pierwszy przebieg: DZIAŁA 114, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, BŁĄD 1
+    (nieaktualny smoke `analysis:montecarlo`, poprawiony w `bd0d842`).
 
 ## 1.46.0 – Apollo23: audyt całego kodu, naprawy z testami regresji, eksportery danych
 

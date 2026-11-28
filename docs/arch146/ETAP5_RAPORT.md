@@ -1,0 +1,609 @@
+# Etap 5 – raport końcowy przebudowy (Apollo23 1.46.1)
+
+Gałąź `claude/architektura-modele-146`, wersja **1.46.1**, stan na 2026-11-28. Raport zbiera wyniki Etapów 0–5. Każda liczba poniżej
+została policzona skryptem ze źródeł przebudowy: zgłoszenia (`items.json`), triaż (`triage_all.json`), werdykty sceptyka
+bezpieczeństwa (`safety_verdicts.json`), status fali 2 (`wave2_final_status.json`), wyniki Etapu 4 (`etap4_phase1_results.json`,
+`etap4_phase2_results.json`), `git log` gałęzi (commity „D<n>”) i `docs/quant/INVENTORY.json`. Szczegóły etapów:
+`ETAP0_STAN_WYJSCIOWY.md`, `ETAP1_DIAGNOZA.md`, `ETAP2_PROJEKT.md` (§7: decyzje D1–D23), `ETAP3_MODELE.md`, `ETAP4_KONSOLIDACJA.md`.
+
+Klasy bezpieczeństwa z triażu:
+- **S0** – nie wdrażać, tylko raport: LIVE, nowe wejście albo zdjęcie blokady, usuwanie danych, `backend/vendor/`, kontrakt publiczny
+  bez aliasu, cofnięcie O1–O8, NO_SPEC zgadywany z nazwy, syntetyka jako dane realne;
+- **S1** – neutralna dla decyzji;
+- **S2** – zmienia decyzje albo wejścia modeli (zgoda właściciela).
+
+## 1. Podsumowanie
+
+**Co zrobiono**
+
+| Etap | Wynik |
+|---|---|
+| 0 | Stan wyjściowy, narzędzie `tools/golden_run.py` (replay ścieżki A S01–S12 i 20 wariantów SH pack), lista funkcji do zachowania (`docs/arch146/etap0/`). |
+| 1 | Diagnoza: 140 pozycji z `plik:linia`. |
+| 2 | Projekt jednej architektury i 23 decyzje do zatwierdzenia (D1–D23). |
+| 3 | Weryfikacja każdego modelu: `python -m masterquo models check [--smoke] [--live S]` (`43_MODELE_KONTROLA.bat`), rejestr kanoniczny producentów (`quant/ids.py`), jeden moduł rejestrów aktywacji `registry_io`, naprawy modeli z testami. |
+| Triaż | 869 zgłoszeń: INV 545, AUDYT 161, ETAP1 140, ETAP2 23. Statusy: **OPEN 516**, DUPLICATE 168, NOT_A_BUG 140, ALREADY_FIXED 45. OPEN według klasy końcowej: **S1 276, S2 191, S0 49**. Przed werdyktem sceptyka było S1 279, S2 205, S0 32. Sceptyk ocenił 112 pozycji, a 17 podniósł do S0 (14 z S2, 3 z S1). |
+| Fala 1 | Decyzje D1–D23. **16 wdrożonych**: D1 tylko opisowo, D4 tylko wariant zaostrzający, D11 opisowo, D14 wariant (c), pozostałe (D5–D10, D12, D17, D18, D20, D21, D23) w wariancie (b). **2 wycofane jako S0**: D13 (commit `5c679ab`) i D22 (`772450a`). **5 bez zmian w kodzie**: D2 i D3 (S0, do decyzji), D15 (środowisko), D16 (z założenia bez zmian), D19 (informacja). |
+| Fala 2 | 31 grup, **479 pozycji**: 474 pozycje OPEN z triażu oraz P001–P004 i QFENCE dodane w trakcie fali. Fala 2a: 14 grup, 186 pozycji. Fala 2b (obszar chroniony i pliki fali 1): 17 grup, 293 pozycje. |
+| Etap 4 | 8 obszarów konsolidacji (faza 1: koszty, cechy i ledgery, trening, producenci, cykl i martwy kod, DQ; faza 2: composition root, routery API), 37 commitów. Golden identyczny w każdym obszarze. 49 punktów `not_done` opisanych z powodem (§7). |
+| 5 | Kontrole końcowe (§8), dokumentacja, ten raport, CHANGELOG 1.46.1. |
+
+**Fala 2 według statusu i klasy (final_safety)**
+
+| Status | S1 | S2 | S0 | bez klasy | razem |
+|---|---|---|---|---|---|
+| NAPRAWIONY | 262 | 143 | 14 (tylko wariant bezpieczny) | 5 (P001–P004, QFENCE) | **424** |
+| JUŻ_NAPRAWIONY | 5 | 12 | 2 | – | **19** |
+| DUPLIKAT | 3 | 6 | – | – | **9** |
+| NIE_NAPRAWIONY | 2 | 19 | 6 | – | **27** |
+| razem | 272 | 180 | 22 | 5 | **479** |
+
+Co stało się z 516 pozycjami OPEN z triażu:
+- 474 przeszły przez falę 2 (wśród nich D13 = I0152);
+- 19 to pozostałe decyzje ETAP2 obsłużone w fali 1;
+- 23 pozycje S0 zostały tylko zaraportowane (§4.1).
+
+Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
+- 25 z dopiskiem S0 (§4.3);
+- 2 bez niego (§5).
+
+**LIVE.** Stan bezpieczeństwa LIVE jest taki sam jak na początku przebudowy (`ETAP0_STAN_WYJSCIOWY.md` §3):
+- Execution Lock nie istnieje od 1.24. Odczyt zwraca `WITHDRAWN`, ustawienie odpowiada 410 `EXECUTION_LOCK_WITHDRAWN`.
+- `execution.start_mode = AUTO_LIVE` nadal nie jest stosowany, bo warunek w `runtime.py` jest martwy. D1 wdrożono tylko opisowo: status
+  pokazuje `start_mode_effective = NOT_APPLIED`.
+- Bot startuje w ostatnio zapisanym trybie. Blokadą LIVE jest więc tryb wybrany przez użytkownika.
+- Żadna zmiana Etapów 1–5 nie zmieniła trybu wykonania (PAPER / SIGNALS / AUTO_DEMO / AUTO_LIVE), `start_mode` ani `live_autobind`.
+  Fala 2b miała to jako warunek każdej pozycji.
+- Zmiany w ścieżce zleceń wyłącznie dokładają odmowy przed wysłaniem (np. I0725, I0782, I0783). Żadna nie dodaje nowej drogi do
+  `order_send`.
+- Zmiana I0715 zaostrza: po czystym zatrzymaniu przez użytkownika aplikacja Windows nie uruchamia już silnika ponownie w zapisanym
+  trybie.
+
+**Golden.** Golden replay jest identyczny z bazą poza jedną opisaną zmianą ścieżki A (§3):
+- fala 2, grupa `strategies_analysis`: I0750 i I0752 (tracker) oraz w małym stopniu I0749;
+- Etap 4 w każdym obszarze: identyczny względem stanu po falach napraw (`final_wave_cf5d941`);
+- Etap 5: replay po fazie 1 (`280b6f1`) i po fazie 2 (`082575f`) identyczny (§8).
+
+## 2. Zmiany zachowania (S2) – co bot robi inaczej
+
+### 2.0 Kroki operacyjne po aktualizacji (najpierw)
+
+1. **Quant w ASSIST: QFENCE, D21, FEAT-3/FEAT-4.** Dotyczy tylko instalacji, w których Quant jawnie przełączono na ASSIST. Domyślny
+   tryb to `SHADOW`.
+   - **Skutek po aktualizacji.** Aktywny zwalidowany MetaModel wytrenowany przed poprawkami producentów, czyli bez
+     `producer_semantics = PMW-QUANT-PRODUCERS-2` w manifeście, wstrzymuje każde nowe wejście SH i ACTIVE (`MODEL_QUANT_HOLD`, powód
+     `QUANT_REVALIDATION_REQUIRED`). Przy `quant:metamodel` w `decision.required_models` blokada ma kod `MODEL_REQUIRED_QUANT_HOLD`.
+     Każdy MetaModel sprzed tej wersji spełnia ten warunek. Bot w ASSIST nie otwiera więc nowych pozycji SH ani ACTIVE do retreningu.
+     W SHADOW model działa jak dotąd.
+   - **Stan.** Pola `revalidation_required` (QFENCE), `metamodel.retrain_required` (D21) i `training_evidence` pokazują:
+     `python -m masterquo quant status --instrument XAUUSD` oraz `GET /api/v1/quant/status`.
+   - **Nowy model.** Trenuje się tylko na wierszach bieżącej wersji cech `PMW-QUANT-FEAT-4` (`features.CURRENT`). Każda grupa zadania
+     potrzebuje co najmniej DEV 300 + CAL 100 + TEST 100 dojrzałych, oznaczonych wierszy (`training_evidence.missing`). Do tego czasu
+     `quant train` odpowiada `INSUFFICIENT_EVIDENCE`, co według kodu trwa zwykle tygodnie.
+   - **Decyzja właściciela na ten czas:**
+     - zostawić ASSIST, czyli wstrzymanie wszystkich nowych wejść SH/ACTIVE;
+     - albo przejść na SHADOW: `python -m masterquo quant mode SHADOW --instrument XAUUSD`. To zdejmuje wstrzymania Quant.
+   - **Wyjście z QFENCE po zebraniu wierszy** (szczegóły: `docs/quant/ROLLBACK.md`):
+     1. `python -m masterquo quant train --instrument XAUUSD`;
+     2. `python -m masterquo quant list --instrument XAUUSD`;
+     3. `python -m masterquo quant activate --instrument XAUUSD --task <G…> --version <V>` – najpierw aktywacja nowego modelu;
+     4. dla każdego klucza z `revalidation_required`: `python -m masterquo quant rollback --instrument XAUUSD --task <task_hash>`,
+        powtarzać, aż klucz zniknie z `active`;
+     5. przy powrocie z SHADOW: `python -m masterquo quant mode ASSIST --instrument XAUUSD --confirm`.
+
+     Dla BTC tak samo z `--instrument BTC`. Ten sam retrening usuwa ostrzeżenie D21 („wymaga retreningu/rewalidacji”).
+2. **Kontekst wskaźników `indicator_context` (schemat `SCALP_INDICATOR_CONTEXT_V2`; I0163, I0164, I0168, I0180, I0784).** Stare artefakty
+   abstynują (`ABSTAIN`), co jest obserwacją SHADOW, nigdy bramką.
+   - Retrening:
+     - `python -m masterquo indicator-context train --asset XAUUSD`;
+     - potem `python -m masterquo indicator-context activate --asset XAUUSD --run <RUN> --variant <V>`;
+     - albo `python -m masterquo training run --tasks indicator_context`.
+   - Cykle replayu scalp zapisane przed I0163 nie mają pól `range_atr_m5` / `ref_close_bid`. Są liczone starą ścieżką i raport treningu
+     pokazuje je jako `legacy_atr_rows` / `legacy_price_rows`.
+3. **Structure Intelligence – SpikingBrain (I0787).** Nowy profil enkodera zdarzeń. Stare artefakty są INCOMPATIBLE (model SHADOW).
+   Retrening: `python -m masterquo training run --tasks structure_intelligence` (`26_STRUCTURE_INTELLIGENCE.bat`).
+4. **Zalecane retreningi.** Nowa semantyka działa tylko w nowych modelach, a stare działają dalej z wejściem jak dotąd:
+   - **Legacy ML** (`python -m masterquo training run --tasks ml`), z powodu kilku zmian:
+     - cechy stref `MQ-FEAT-1.3.0` (I0837–I0843, I0865); champion `MQ-FEAT-1.2.0` dostaje wejście bez zmian;
+     - etykiety `MQ-LABEL-1.1.0` z realnym poślizgiem w backfillu offline (I0048);
+     - zbiór runu bez duplikatów (I0061);
+     - walidacja `MQ-VALIDATION-1.1.0` (I0731);
+     - prowizja z historii nigdy niższa niż dotąd (I0735).
+   - **TrainHub** – etykiety z poślizgiem na obu wypełnieniach (I0050), TH_RF z `class_weight` (I0667). Polecenia:
+     `python -m masterquo trainhub train --instrument XAUUSD`, potem ręcznie
+     `python -m masterquo trainhub activate --instrument XAUUSD --model-key <KEY> --version <V>`.
+   - **Scalp ML / NSS / scalp A–C** – próbki bez znanej prowizji wykluczone (I0045), koszt przez `tick_value` (I0738), prowizja z eksportu
+     w `17_TRENING_SCALP_ML.bat` (I0110). Polecenie: `python -m masterquo training run --tasks scalp_A,ml_scalp,neural_scalp`.
+   - **Lab** – nowa wersja protokołu sekwencji bez zer w miejscu NaN (I0855): `python -m masterquo training run --tasks lab`.
+   - **NLP_SENTIMENT** – `data_kind` z pochodzenia korpusu (I0470):
+     `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`, potem
+     `families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`.
+   - **MetaModel Quant** (krok 1) obejmuje też nowe kolumny badawcze `rm:*` (I0803–I0806, I0858), klucz treningu per grupa META-2
+     (I0528), stałe hiperparametry GPR co 24 świece (I0357) i brak kolumny `fc:trainhub:TH_BASELINE` (I0642).
+
+### 2.1 Ścieżka A (S01–S12), selektor i tracker
+
+- **I0749, I0750, I0751, I0752, I0868** – setup, który nie powinien być już wykonywalny, przestaje być wykonywalny:
+  - I0749: w czasie konfliktu LONG/SHORT w horyzoncie wybranego setupu decyzja ma `PERMISSION FAIL`
+    (`SELECTION_SUSPENDED_CONFLICT_*`) i bot nie składa zlecenia (AUTO ani `/execute`);
+  - I0750: reaktywowany setup CONFIRMED nie dostaje dłuższego okna;
+  - I0752: zamknięcie poza poziomem obowiązującym w chwili zdarzenia unieważnia setup także wtedy, gdy skan przesuwa poziom;
+  - I0751: setup ENTERED nie wraca do ACTIVE po wyścigu skanu;
+  - I0868: identyczny snapshot walls po restarcie nie tworzy nowej tożsamości S12.
+
+  **Zaostrza** dla danego setupu. Efekt drugiego rzędu I0750/I0752: wybór albo CONFLICT zwalnia się wcześniej, więc selektor może
+  wybrać i, po dzisiejszych bramkach, wykonać inny ważny setup. To jedyna zmiana golden (§3).
+- **I0852** – S11/S12 bez zapisanego przełącznika handlu nie zaczynają handlować po zmianie samego „scan”. **Zaostrza**. S01–S10 bez
+  zmian.
+- **I0757** – klastry stref S/R w `structure()['sr']` mają szerokość ograniczoną tolerancją (MQ-SR-1.1.0). Zmienia się tylko wejście LLM
+  (`sr_zones`) i wykres, a mapa stref, cechy i strategie zostają bez zmian. **Neutralne** dla decyzji.
+
+### 2.2 SH (ścieżka B), pakiet 20 wariantów, koszyki
+
+- **Bramki wejścia SH (I0557, I0747, I0746, I0825, I0826, I0408, I0824).** Nowe wejścia SH w PAPER / AUTO_DEMO / AUTO_LIVE są wstrzymane:
+  - I0557: w oknie wydarzenia makro HIGH (`MACRO_EVENT_WINDOW`, przy domyślnym `risk.macro_block_high_impact=True`; przy
+    `macro_calendar_required=True` także bez kalendarza);
+  - I0747: gdy MT5 nie zwróci listy pozycji (WAIT);
+  - I0746: po dziennej stracie liczonej od doby brokera w bieżącym trybie i rachunku;
+  - I0825: przez pełne 30 min okna duplikatów.
+
+  Pozostałe zmiany:
+  - I0826: legacy `hedge_step` nie otwiera nogi przy STOP albo braku licencji;
+  - I0408: HG09 z `VOL_GARCH` wymaga artefaktu REAL/APPROVED i roli innej niż OFF;
+  - I0824: błąd modelu TP daje WAIT zamiast przerwania cyklu.
+
+  **Zaostrza.**
+- **Pakiet 20 wariantów (I0743, I0819, I0820, I0821, I0822; I0744 – S0, wariant zaostrzający):**
+  - I0743: nadpisanie parametrów hedge HG działa na żywo tylko w stronę ostrzejszą, jak w replayu; przy domyślnej konfiguracji pakietu
+    nic się nie zmienia;
+  - I0819: READY wyłączonego wariantu albo usuniętego TF znika;
+  - I0820: brak ATR M5 daje `NO_TRADE HEDGE_BUFFER_UNAVAILABLE`;
+  - I0821: READY sprzed zmiany konfiguracji przechodzi w `INVALIDATED CONFIG_CHANGED`;
+  - I0822: HG01 bez EMA20 nie aktywuje hedge;
+  - I0744: w poniedziałek TP2 za maksimum piątku daje `NO_TRADE TARGET_UNREACHABLE`.
+
+  **Zaostrza.**
+- **I0862** – `net_rr` planu koszyka FX jest pokazywany netto, a `rank_rr` i wybór w koordynatorze są bez zmian. **Neutralne**
+  (prezentacja).
+- **Koszyki FX → SH (I0769, I0762, I0763):**
+  - I0769: w jednym cyklu najwyżej `max_pending_intents` planów;
+  - I0762: planery FX_HEDGE nie biorą pozycji z innego symbolu;
+  - I0763: planery respektują `max_layers=1`.
+
+  **Zaostrza** (mniej planów i propozycji; `hedge_plans` nie mają konsumenta wykonawczego).
+- **Koszyki CRYPTO (MANUAL_ONLY, bez zleceń MT5; I0764, I0850, I0765, I0767, I0768):**
+  - **zaostrza**: I0764 (NO_HEDGE zamiast planu z pustą ilością), I0850 (przecięcia VWAP w CP_SCALP_03 liczone w 10 świecach);
+  - **może luzować wyłącznie sygnały i tickety ręczne CRYPTO**: I0765 (ΔOI liczone względem zamknięcia świecy), I0767 (pełne serie
+    500 świec), I0768 (CP_SMC_09 dostępna też w oknie 20–24 UTC).
+
+  Ścieżka FOREX jest bit w bit bez zmian.
+
+### 2.3 Quant (QFENCE, FEAT-3/FEAT-4, producenci cech)
+
+- **QFENCE** – w aktywnym ASSIST MetaModel wytrenowany przed poprawkami producentów wstrzymuje każde nowe wejście SH i ACTIVE. REQUIRED
+  `quant:metamodel` z oceną HOLD blokuje (wcześniej PASS). **Zaostrza**; SHADOW i OFF bez zmian. Kroki: §2.0 pkt 1.
+- **Koordynator (I0771, I0772)**, tylko przy skonfigurowanych modelach REQUIRED. **Zaostrza**:
+  - I0771: REQUIRED `quant:metamodel` respektuje `quant_hold`;
+  - I0772: kandydat SH niezapisywalny w kontrakcie nie wchodzi, a rekord z NaN jest oceniany zamiast odrzucany.
+- **Wersje cech (D4 = I0143, D8 = I0147, D9 = I0148, I0561, I0566, I0530):**
+  - FEAT-3: D8 – Kalman `*_CANDIDATE` = 0; D9 – DXY STALE = maska; D4 – kandydat SH koordynatora z reżimem, HOLD = OR oceny z reżimem i
+    bez niego;
+  - FEAT-4 (I0561/I0566): reżim w słowniku źródła, `ctx:regime_sh=*` / `ctx:regime_active=*`;
+  - wersje dotyczą nowych wierszy ledgera i nowych modeli. Artefakty FEAT-1 i FEAT-3 dostają wejście bit w bit;
+  - I0530: w aktywnym ASSIST kandydat bez cechy obecnej w każdym wierszu treningu dostaje HOLD.
+
+  D4 i I0530 **zaostrzają**. Pozostałe zmieniają decyzje dopiero po treningu i jawnej aktywacji nowego modelu, a wtedy zbiór HOLD może
+  się zmienić w obie strony, bo to inny model.
+- **Trening MetaModelu (I0528, I0797):**
+  - I0528: nowy klucz treningu per grupa zadania (META-2, `G…`); artefakty META-1 zostają czytelne;
+  - I0797: kontrole TTL / LATE_GENERATION liczone od czasu zamknięcia świecy, więc rekordy trainhub / Kronos / TSFM tracą `eligible` o
+    świecę wcześniej.
+
+  **Zaostrza**.
+- **Producenci cech (D17 = I0156, D21 = I0160, D11 = I0150, I0183, I0227, I0366, I0476, I0558, I0595, I0620, I0795, I0796, I0800).**
+  Rekordy przestają być READY, gdy dane nie są ważne:
+  - DXY STALE;
+  - model lab `fixture_only` (dostaje `data_kind` SYNTHETIC);
+  - mapa DEGRADED / STALE;
+  - Kalman bez danych;
+  - scalp A innego instrumentu (także z cache);
+  - Event GRU bez pointu albo z NaN;
+  - `rule:news` bez wczytanego kalendarza; w oknie HIGH/EXTREME daje BLOCK przy `rule:news` w `decision.required_models`.
+
+  W SHADOW zmieniają się oceny i ledger. W ASSIST ze starym artefaktem działa QFENCE. REQUIRED przechodzi z READY na nie READY, czyli
+  **zaostrza**. D11: rekord Monte Carlo opisuje prawdziwy stan usługi, ale zostaje DISABLED (bez nowego wejścia).
+- **TabICL (I0017, I0538)** – kontekst z kolumnami ATR w nowych wierszach i strategia jako one-hot (`PMW-QUANT-TABICL-2`). Zmienia się
+  tylko `confidence` / `p_event_raw` (panel, DecisionRecord), poza werdyktem, HOLD i rankingiem. **Neutralne** dla decyzji.
+- **Wejścia badawcze (I0803, I0804, I0805, I0806, I0858)** – nowe kolumny `rm:*` z poprawną maską braków i świeżością. Istniejące
+  artefakty dostają identyczne wejścia. Zmiana działa tylko w nowych modelach po retreningu. **Neutralne** do retreningu.
+
+### 2.4 Modele i trening
+
+- **Rodziny modeli (D5 = I0144, D18 = I0157, I0216, I0396, I0417, I0470, I0395, I0192).** **Zaostrza**:
+  - D5: przy roli ASSIST aktywacja i rollback przyjmują tylko artefakt, który przechodzi bramkę ASSIST (APPROVED, dane REAL);
+  - D18: rekord niesie `data_kind`, więc rodzina na syntetyce nie zasila cech Quant na rachunku REAL, a jej wstrzymanie ASSIST zostaje;
+  - I0216: zmieniony po aktywacji plik artefaktu daje INCOMPATIBLE (SHADOW) albo BLOCK (REQUIRED);
+  - I0396: TS_ARIMA / TS_SARIMAX jako REQUIRED wymagają zgodnego kierunku (`MODEL_REQUIRED_NOT_CONFIRMING` / `_CONTRARY`);
+  - I0417: jawne OFF dla MICROSTRUCTURE usuwa rekord;
+  - I0470: artefakt NLP na korpusie syntetycznym nie dostaje ASSIST;
+  - I0192: `p_*_10s` na panelu i w kontekście SH (OBSERVE) liczone ze spreadem książki, a brak `book_spread` daje BLOCKED_DATA dla
+    REQUIRED;
+  - I0395: odmowa ASSIST dla typów wyniku, które ASSIST i tak ignorował – w praktyce **neutralne**.
+- **TrainHub (D10 = I0149, D12 = I0151, I0642, I0050, I0667):**
+  - D10: inferencja na zamrożonym wyższym TF nie daje READY;
+  - D12 i I0642: TH_BASELINE nie jest głosem grupy w evidence ani cechą Quant;
+  - I0050 i I0667: nowe paczki TH mają inne etykiety (więcej FLAT) i inne prawdopodobieństwa, ale dopiero po treningu i **ręcznej**
+    aktywacji.
+
+  Przy REQUIRED **zaostrza**; poza tym zmienia tylko obserwacje.
+- **Legacy ML (D6 = I0145, D7 = I0146, I0048, I0061, I0731, I0788, I0789):**
+  - D6: APPROX i syntetyka nigdy nie zostają championem, także w bocie;
+  - D7: TEST_INSTALACJI nie aktywuje ML / Monte Carlo / master models;
+  - I0789: kandydat, którego nie da się porównać z championem, nie zastępuje go;
+  - I0048, I0061, I0731, I0788: przyszłe treningi mają poprawne etykiety, dane, bloki walidacji i strojenie DT.
+
+  Bramka i bieżący champion bez zmian (`ml.mode` domyślnie SHADOW). **Zaostrza**.
+- **Mapa stref i cechy legacy ML `MQ-FEAT-1.3.0` (I0837, I0838, I0839, I0840, I0841, I0842, I0843, I0865)** – strefy bez podglądu
+  przyszłości: wiek i retesty od chwili poznania strefy, NaN zamiast 0/-1, świeżość według TF. Zmienia się mapa stref SHADOW/INFO
+  (`confluence_score`, ocena SHADOW, API). Wejścia championów ≤ 1.2.0 są identyczne. **Neutralne** do retreningu legacy ML.
+- **Lab, SI, MM (D23 = I0161, D14 = I0153, I0072, I0787, I0855, I0811, I0357):**
+  - D23: Markov TEST_ONLY nie jest wczytywany do komórki SI;
+  - I0072: model lab syntetyczny znika z migawki Quant na REAL, a jako REQUIRED blokuje;
+  - I0787: SI SpikingBrain dostaje nowy profil enkodera, a stare artefakty są INCOMPATIBLE;
+  - I0855: badania lab bez zer w miejscu NaN;
+  - I0811 (pamięć IncRegime) i I0357 (GPR do Quant): wartości bit w bit;
+  - D14: notowania SI zapisywane jedną transakcją.
+
+  Modele SHADOW. **Zaostrza** przy REQUIRED, poza tym **neutralne**.
+- **I0066** – refaktor reguł dopuszczenia aktywacji prognoz i scalp bez zmiany zachowania. **Neutralne**.
+
+### 2.5 Prognozy i scalp (SHADOW)
+
+- **Kronos (I0193, I0785, I0786, I0853, I0854):**
+  - I0193: po błędzie CUDA działa przejście na CPU;
+  - I0785: brak albo uszkodzenie raportu walidacji przy `use=REQUIRED` daje WAIT;
+  - I0786: binding zapisuje wybrane pasmo `k`, a dla tych samych plików decyzje są identyczne;
+  - I0853, I0854: przy krótkiej historii prognozy powstają wcześniej, ale tylko dla ASSIST, co daje więcej WAIT.
+
+  **Zaostrza**.
+- **TSFM (I0200, I0834, I0835, I0836, I0844, I0845; I0864 – S0, wariant zaostrzający):**
+  - I0200: działa fallback GPU → CPU w predykcji;
+  - I0834, I0844: dotrenowany checkpoint Granite jako REQUIRED wstrzymuje wejścia poza instrumentem / TF / horyzontem treningu;
+  - I0835: brak walidacji walk-forward wstrzymuje REQUIRED;
+  - I0836: ścieżka ACTIVE trzyma bramkę REQUIRED jak SH;
+  - I0845: `IMPROVED_VS_BASE` wymaga minimalnej próby;
+  - I0864: niepełne pasmo neutralne (brak point/ATR) daje REQUIRED NOT_CONFIRMING.
+
+  **Zaostrza**.
+- **Prognozy złota i scalp A (D20 = I0159, D21 = I0160, I0754, I0616, I0025, I0195):**
+  - D20: ręczny activate / rollback odrzuca run REJECTED / INSUFFICIENT_DATA / bez oceny;
+  - D21: horyzont odrzucony w walidacji jest DISABLED, horyzont przez przerwę rynku BLOCKED_DATA;
+  - I0754: przy zamrożonym M1 scalp A przestaje być READY 150 s od otwarcia ostatniej świecy (dotąd po TTL 180 s);
+  - I0616: worker sprawdza symbol i tick;
+  - I0025: brak `symbol_info` daje UNAVAILABLE zamiast zgadniętego pointu;
+  - I0195: REQUIRED `kronos:Kronos-small` daje BLOCK zamiast PASS przez duplikat.
+
+  **Zaostrza**.
+- **Scalp SHADOW (I0737, I0738, I0809, I0810, I0860)** – mniej READY_SHADOW i mniej lotów SHADOW:
+  - I0738: koszt i sizing przez `tick_value`;
+  - I0737: kolejność zamknięć TF jak w replayu;
+  - I0809: brak spreadu blokuje;
+  - I0810: limity strat od 00:00 UTC;
+  - I0860: płaski zakres odrzucany.
+
+  Bez zleceń. **Zaostrza**.
+- **Kontekst wskaźników V2 (I0163, I0164, I0165, I0168, I0180, I0784, I0728, I0729):**
+  - I0163, I0164, I0784: trening i serwowanie z tą samą ceną i ATR;
+  - I0165: okno SAR jak w treningu;
+  - I0168: wiersze rozgrzewki SAR poza treningiem;
+  - I0180: poziomy IQ także przy niezweryfikowanym zegarze;
+  - I0728: świeże odczyty IQ po restarcie eksportera;
+  - I0729: deduplikacja archiwum.
+
+  Obserwacja SHADOW i kontekst agenta (`never a gate`); do retreningu model abstynuje. **Neutralne** dla zleceń.
+- **Etykiety scalp/NSS (I0045, I0110):**
+  - I0045: próbki bez znanej prowizji wykluczone;
+  - I0110: `17_TRENING_SCALP_ML.bat` bierze prowizję z eksportu zamiast wymuszonej 0.50.
+
+  Zmieniają się tylko przyszłe etykiety. **Neutralne** do retreningu.
+
+### 2.6 Ryzyko i koszty
+
+- **Wspólny limit pozycji (I0721, I0773, I0776; I0774 – S0, wariant zaostrzający):**
+  - I0721: otwarta noga hedge liczy się do `max_open_positions`;
+  - I0773: zlecenie w locie i wynik UNKNOWN trzymają rezerwację do rozliczenia;
+  - I0776: intencja HEDGE liczy się od żądania do wyniku nogi;
+  - I0774: wejście HEDGING na rachunku HEDGING rezerwuje 2 miejsca w czasie wysyłania.
+
+  **Zaostrza** (wcześniej `PORTFOLIO_MAX_OPEN_POSITIONS[_RESERVED]`).
+- **Dzienna strata, prowizja, ryzyko otwartych pozycji (I0807, I0735, I0723; I0709 – S0, wariant zaostrzający):**
+  - I0807: strata z Close By (`DEAL_ENTRY_OUT_BY`) wchodzi do dziennej straty;
+  - I0735: prowizja z historii nigdy nie spada poniżej dzisiejszej, a przy braku danych daje `COST_MODEL_UNKNOWN_COMMISSION` albo
+    prowizję z ustawień;
+  - I0723: nieudana kalkulacja zlecenia oczekującego blokuje;
+  - I0709: ryzyko pozycji na innym symbolu = max(dziś, kalkulator symbolu pozycji), nieznane = blokada.
+
+  **Zaostrza** (mniejszy wolumen, wcześniejszy DAILY_STOP).
+- **Autoadopcja symbolu (I0717, I0760)** – ETHBTC, BTCEUR, BTCUSDT, XAUEUR i akcje z „GOLD” w nazwie nie są przyjmowane jako
+  BTC/XAUUSD. **Zaostrza**: mniej autoadopcji, nigdy inny symbol niż dziś.
+
+### 2.7 Wykonanie i zarządzanie pozycją
+
+- **Wykonanie ACTIVE i ręczne (I0725, I0782, I0783, I0781, I0734, I0793):**
+  - I0725: zmiana trybu między walidacją a wysyłką nie wysyła zlecenia;
+  - I0782: ręczne FIXED ponad `risk_per_trade_pct` jest odrzucane, a ręczne wejścia podlegają portfelowym limitom dziennej straty i
+    liczby pozycji;
+  - I0783: jedna intencja ręczna daje najwyżej jedno wejście;
+  - I0781: `adopt` odmawia pozycji zarządzanej przez bota;
+  - I0734: wyścig reconnect nie ogłasza CONNECTED na buforach dwóch symboli;
+  - I0793: zmiana rachunku przeładowuje `symbol_info` i deale (chwilowo `RECONCILIATION_WITH_TERMINAL_PENDING`).
+
+  **Zaostrza**, bez nowych `order_send`.
+- **Rozliczenie (I0711, I0712, I0726, I0727)** – transakcje nie giną i nie są rozliczane przedwcześnie:
+  - I0711: rozliczenie dopiero po pełnej historii po częściowym TP;
+  - I0712: pozycje starsze niż 10 min trafiają do `trades`;
+  - I0726: `closed_at` w UTC;
+  - I0727: ręczne zlecenie UNKNOWN jest odnajdywane.
+
+  **Zaostrza** (więcej strat w `PORTFOLIO_DAILY_LOSS_LIMIT` / `COOLDOWN_AFTER_LOSS`), poprawniejsze etykiety ML z `trades`.
+- **Zarządzanie istniejącą pozycją (I0779, I0739, I0778, I0745)** – bezpieczniejsze, ale bot może teraz zamknąć albo zmodyfikować realną
+  pozycję tam, gdzie dotąd utykał:
+  - I0779: po odrzuceniu (REJECTED_* albo UNKNOWN z tym samym ticketem i wolumenem) wyjście czasowe jest ponawiane; drugie wysłanie po
+    300 s, po 6 REQUOTE GAVE_UP. Dziś pozycja trwa bez limitu czasu. Dotyczy wyłącznie zamknięcia;
+  - I0739: akcja zarządzania, której terminal na pewno nie dostał (NOT_SENT), jest dosyłana przez najwyżej 60 s. Dotyczy CLOSE_PARTIAL,
+    CLOSE_RUNNER, CLOSE_PRIMARY(_PART), CLOSE_HEDGE, MODIFY_SL/TP. OPEN_P/OPEN_H bez zmian;
+  - I0778: TP jest wyrównany do `tick_size` i zapisywany tylko po akceptacji, SL nigdy nie jest pogarszany ani zerowany;
+  - I0745: pozycja SH otwarta mimo wyniku UNKNOWN dostaje zarządzanie planu w ciągu ok. 15 s. Warunek: zostanie znaleziona po magic SH i
+    komentarzu planu na rachunku planu, a bot jest jej jedynym właścicielem. Hedge dla przejętego koszyka jest wyłączony.
+
+  Żadnego zlecenia otwierającego.
+- **Wykonanie SH (I0714, I0740, I0741, I0742, I0812, I0813, I0814, I0815, I0816)** – mniej nóg hedge i mniej okazji do hedge, plany nie
+  utykają:
+  - I0714: plan na niezweryfikowanym stanie terminala jest zamrożony (zero akcji, zero OPEN_HEDGE), a stratę rozlicza się po 60 s z
+    `verified=False`;
+  - I0740: odrzucone zamknięcie hedge jest ponawiane (maks. 5, co 5 s) i zużywa aktywacje;
+  - I0741, I0742, I0815: zamknięcia mieszczą się w pozostałym wolumenie i runner zamyka właściwy wolumen;
+  - I0812: wejście z niepewnym wynikiem blokuje symbol (ENTRY_UNKNOWN);
+  - I0813: Close By rozliczany prawdziwą ceną;
+  - I0814: redukcja CAP działa po odrzuceniu;
+  - I0816: stan pozycji nie cofa się z TP2_DONE.
+
+  **Zaostrza** wejścia; zarządzanie jest bezpieczniejsze.
+
+### 2.8 API, panel, agent, aplikacja Windows
+
+- **I0866** – odpowiedź na pytanie użytkownika (USER_QUESTION) nie zdejmuje weta AI i nie zastępuje brakującej oceny: było PASS, jest
+  DISAGREE / PENDING. **Zaostrza**, tylko dla setupów, o które zapytano.
+- **I0715** – po czystym zatrzymaniu (panel, `04_STOP`, `masterquo stop`) silnik zostaje zatrzymany do kliknięcia. Dotąd wracał po 2 s
+  do zapisanego `execution.mode`. Do ponownego uruchomienia bot nie otwiera ani nie zarządza pozycjami, a SL/TP zostają u brokera.
+  **Zaostrza**. Awarie i restart z panelu działają jak dotąd.
+- Pozostałe zmiany panelu i API z fali 2 są neutralne (S1) albo są wariantami bezpiecznymi S0 (§4.4).
+
+### 2.9 Narzędzia i instalatory
+
+- **P001, P002, P003, P004** – komunikaty weryfikacji manifestu TSFM (rozmiar przypięty, git blob sha1), podpowiedź hosta CDN w
+  instalatorze Kronos, katalog wag TabICL jak w instalatorze. **Neutralne** dla decyzji.
+
+## 3. Zmiana golden ścieżki A
+
+To jedyna zmiana golden w całej przebudowie. Powstała przy scaleniu grupy `strategies_analysis`. Porównanie: baza `c8277f4`, gałąź po
+scaleniu `0e59786`, replay 20 dni syntetycznych z ziarnem 7.
+
+| Miara | Baza | Po zmianie |
+|---|---|---|
+| Potwierdzenia S01 | 49 | 36 |
+| Potwierdzenia S03 | 403 | 398 |
+| Potwierdzenia S07 | 182 | 175 |
+| Potwierdzenia S08 | 102 | 99 |
+| Potwierdzenia S09 | 81 | 74 |
+| Potwierdzenia S11 | 195 | 191 |
+| Potwierdzenia S04 | 30 | 29 |
+| Portfel AUTO (1 pozycja naraz) – transakcje | 139 | 136 |
+| Wybrane potwierdzone sygnały | 605 | 607 |
+
+Pozostałe strategie mają te same liczby potwierdzeń. Liczba potwierdzeń nigdzie nie wzrosła.
+
+Wybór selektora zmienił się w trzech grupach:
+- 20 setupów jest wybranych, choć baza ich nie wybierała;
+- 7 setupów jest wybranych 15–30 min wcześniej;
+- 25 wyborów bazy znika.
+
+Bisekcja:
+
+| Commit | Pozycja | Zmiana wyborów |
+|---|---|---|
+| `c84df03` | I0750 – reaktywacja nie wydłuża okna | +6 / −8 |
+| `749b636` | I0752 – zamknięcie poza opublikowanym poziomem unieważnia setup | +21 / −17 |
+| `c087f25` | I0749 | +1 / −1 |
+
+Pozostałe commity grupy nie zmieniają wyniku.
+
+**Mechanizm.** Setupy unieważnione i wygasłe przestają zajmować wybór selektora. Selektor, którego reguły się nie zmieniły, wybiera wtedy
+inne ważne potwierdzone setupy. Żadna bramka wejścia nie jest poluzowana. Wejście w setup unieważniony albo po jego oknie przestaje być
+możliwe.
+
+**Decyzja: zmiana zostaje, bo jest bezpieczniejsza.** Wycofanie 1:1:
+
+```
+git revert c84df03 749b636
+```
+
+Wycofanie przywraca błąd: bot znów może wejść w setup unieważniony.
+
+## 4. Nie wdrożone (S0) – do decyzji właściciela
+
+Kategorie powodów S0:
+- **LIVE** – uruchamia albo ułatwia LIVE;
+- **nowe wejście** – zdejmuje blokadę albo daje zlecenie otwierające, którego dziś nie ma;
+- **fail-open** – zdejmuje dzisiejsze wstrzymanie modelu (HOLD/ASSIST);
+- **dane** – usuwanie historii;
+- **kontrakt** – zmienia kontrakt publiczny;
+- **NO_SPEC** – wymagałoby zgadywania specyfikacji.
+
+### 4.1 Triaż: 23 pozycje S0 tylko w raporcie (bez kodu)
+
+| Klucz (duplikaty) | Sprawa | Dlaczego S0 | Do decyzji |
+|---|---|---|---|
+| I0091 (I0713) | `execution.start_mode` (AUTO_LIVE) nigdy nie jest stosowany – martwy warunek w `Runtime.__init__` | LIVE: naprawa = start w AUTO_LIVE i autobind REAL | czy kiedykolwiek naprawić warunek; dziś tylko opis D1 (`NOT_APPLIED`) |
+| I0042 (I0823), I0043 | SH liczy prowizję dwa razy w sizingu; SH liczy spread jako koszt mimo wejścia po Ask/Bid | nowe wejście (większy wolumen, setup przechodzi `min_volume` / próg RR); spread = decyzja O7 | D2: flaga `costs.unified_v2` (nie dodana w Etapie 4 – nowy klucz config), włączenie razem z O2 |
+| I0044 | Trzy źródła prowizji i trzy jednostki poślizgu, różne wartości domyślne per tor | nowe wejście: wspólny profil zdejmuje `SLIPPAGE_STRESS_NOT_CONFIGURED` / `COST_MODEL_UNKNOWN_COMMISSION` przy nieznanym point/prowizji | jeden profil kosztów z zachowaniem blokad przy braku danych |
+| I0046 | `SetupCandidate.execution_context.cost_price` ma inną semantykę per silnik (trafia do etykiet i HOLD Quant) | fail-open: ujednolicenie (SH bez spreadu) luzuje HOLD w ASSIST | razem z D2/D3 i O7 |
+| I0398 (I0405, I0412, I0418, I0432, I0437), I0454 (I0461, I0474), I0720 | `family_context` / `record_sh` bez `data_time` – rodzina w `decision.required_models` zawsze daje MODEL_REQUIRED_STALE i blokuje każdy setup SH | nowe wejście: poprawka zamienia stałą blokadę w PASS | czy rodziny mogą być REQUIRED na SH (dziś każda blokuje każdy setup; domyślnie `required_models=[]`) |
+| I0399 (I0433, I0438), I0403 | `data_time` rodzin = otwarcie ostatniej zamkniętej świecy; TS_SARIMAX (H1) jako REQUIRED praktycznie zawsze STALE | nowe wejście: STALE pojawia się 1 TF później | konwencja czasu rodzin i limit wieku zależny od TF (razem z I0455/I0791, §4.3) |
+| I0609 | `outcomes_fn` koszyków (sfb) niepodłączony – ELIGIBLE nieosiągalne; ASSIST zapisany przez 1.45 zostawia tylko `hedging_passthrough` | nowe wejście: podłączenie zmienia zbiór strategii koszyków FX trafiających do SH | źródło wyników i polityka ELIGIBLE |
+| I0708 | ASSIST v3.2 (TASK 018) zapisany przez 1.45 zawęża plany koszyków FX trafiające do SH | nowe wejście: usunięcie zawężenia zwiększa liczbę planów do SH/MT5 | czy wyczyścić zapisany tryb ASSIST |
+| I0719 | Sygnały ACTIVE z kontekstu, który przestał być oceniany, na stałe blokują koszyk (LIMIT) | nowe wejście: wygaszenie wznawia plany koszyków FX do SH/MT5 | reguła wygaszania starych sygnałów |
+| I0716, I0730, I0736 | Brak retencji: archiwum heatmap (do 10 MB na payload), `book_snapshots` (`prune()` nie jest wołane), `mtf_snapshots` (~33 KB na zamkniętą M1) | dane: retencja usuwa historię użytkownika | polityka retencji (jak D14 b) |
+| I0802 | `coordinator_entry` (ACTIVE) dobiera ocenę Quant tylko po strategii i kierunku – HOLD może pochodzić z innego planu | fail-open: dopasowanie do planu może zdjąć dzisiejszy HOLD | klucz dopasowania oceny do planu |
+| I0830 | Flaga STALE zdejmowana tylko z wierszy ponownie zgłoszonych – setup CONFIRMED zostaje zablokowany | nowe wejście: poprawka odblokowuje wejścia | zasada zdejmowania STALE |
+| I0831 | Przejściowy status strategii (ERROR/WARMING_UP/DATA_MISSING) trwale anuluje jej setupy | nowe wejście: poprawka wznawia publikację setupów | reguła ponownej publikacji |
+| I0833 | Inwalidacja wsteczna względem zrewidowanego poziomu | nowe wejście: mniej inwalidacji | który poziom obowiązuje przy inwalidacji |
+| I0761 | `find_on_account` może wybrać symbol z `trade_mode=0` | nowe wejście: bot zacząłby wysyłać zlecenia na innym symbolu | kolejność wyboru symbolu |
+| I0770 | Dzienna przerwa złota na M1 z krawędziami minutowymi klasyfikowana jako UNEXPLAINED – ok. 30 min blokady po otwarciu | nowe wejście: wejścia ACTIVE ok. 30 min wcześniej | klasyfikacja przerwy dziennej |
+| I0775 | Wyjątek w `reserve()` zostawia intencję NEW z zajętym `dedup_key` – setup na zawsze DUPLICATE | nowe wejście: ponowienie wyśle zlecenie, którego dziś nie ma | obsługa wyjątku rezerwacji |
+
+### 4.2 Fala 1 (decyzje ETAP2) w klasie S0
+
+| Decyzja (klucz) | Stan | Powód | Do decyzji |
+|---|---|---|---|
+| D1 (I0140) | tylko wariant opisowy (b): status `start_mode_effective = NOT_APPLIED`, opis pola, dokumentacja (`8b86f69`, `68f7b64`) | LIVE: (c) = start w AUTO_LIVE | jak I0091 |
+| D2 (I0141) | nie wdrożone | nowe wejście (O7 + podwójna prowizja w sizingu SH) | flaga `costs.unified_v2` razem z O2 |
+| D3 (I0142) | nie wdrożone | fail-open: semantyka `cost_price` zmienia etykiety Quant i progi HOLD | razem z D2 |
+| D4 (I0143) | tylko wariant zaostrzający (`e59da42`, `244fdc8`): FEAT-1 bit w bit, FEAT-3/FEAT-4 HOLD = OR oceny z reżimem i bez | fail-open w pełnej postaci (sceptyk: zdjęcie HOLD) | brak – pełna wersja nie jest potrzebna |
+| D13 (I0152) | wycofane (`5c679ab`); w fali 2 zostaje tylko szacunek kosztu `claude-fable-5-2` 8/40 USD poza budżetem (`status().cost_estimate_only`) | fallback i budżet: przebieg modelu spoza cennika omijał budżet, a zgodna odpowiedź pod VETO przechodziła jako PASS po przełączeniu na REQUIRED | dopisanie `claude-fable-5-2` do cennika i listy fallback |
+| D22 (I0162) | wycofane (`772450a`), test `TestEventGRUInputUnchangedD22` | nowe wejście: luzowało MODEL_REQUIRED_STALE i bez retreningu zmieniało wejście MetaModelu FEAT-1 i rodziny SEQ_GRU_EVENT | nowa wersja artefaktu Event GRU (cięcie od końca, nowy `feature_schema`) włączana jawnie (też I0362, §4.3) |
+
+### 4.3 Fala 2: 25 pozycji NIE_NAPRAWIONYCH z dopiskiem S0
+
+| Klucz | Sprawa | Dlaczego S0 | Co wdrożono neutralnie / do decyzji |
+|---|---|---|---|
+| I0849 | Etykiety swingów sprzed rozgrzania ATR zależą od ATR ostatniego baru | nowe wejście (SH): trend SH z `structure_v2` | brak; decyzja o zmianie etykiet swingów |
+| I0827 | Stały `structure_key 'KAMA_FLIP:pending'` – S02 po pierwszym wygaśnięciu nie publikuje WATCH/EARLY | nowe wejście (nowe setupy S02 w rankingu) | brak |
+| I0828 | Warunek „higher low” w reakcji S12 jest tautologią | nowe wejście (przesunięcie okna CONFIRMED, zdjęcie CONFLICT); `a85db7c` wycofany w `78382fd` | brak |
+| I0829 | Grupowanie po `event_id` omija histerezę | nowe wejście (zmiana wykonywanego setupu i chwili wejścia) | brak |
+| I0832 | PLAN_REVISED wykrywane progiem 0,15% ceny – SL dryfuje bez nowej wersji | nowe wejście (nowa wersja setupu może zmienić FAIL→PASS bramki ML w ASSIST) | brak |
+| I0863 | Stałe `event_key` S09/S02 łączą niezależne zdarzenia | nowe wejście (nowe sygnały po rozdzieleniu zdarzeń) | brak |
+| I0116 | Haki testowe w zmiennych środowiskowych działają w produkcyjnych runtime prognoz | fail-open: usunięcie zmiennych zdejmuje wstrzymanie ASSIST Kronos/TSFM | wdrożone: ostrzeżenie `TEST_HOOK_ACTIVE` w dzienniku (`165ec48`); do decyzji usunięcie haków z paczki klienta |
+| I0615 | Scalp A/B = UNAVAILABLE bez procesu workera prognoz (np. `forecast.enabled=false`) | nowe wejście (nowa cecha MetaModelu, zmiana znaczenia `forecast.enabled=false`) | wdrożone: dokładny `reason_code` (FORECAST_DISABLED_NO_WORKER, NO_CANDLE_ENV, WORKER_RESTART, STARTING, NO_DATA) |
+| I0578 | Kandydat SH na żywo nie niesie `atr_m5` – `ctx:risk_atr`, `fcp:*:d_atr` zawsze brakujące w ocenie Quant SH | fail-open: kolumny mogą zdjąć MODEL_QUANT_HOLD | wariant bezpieczny (flaga OFF, OR z oceną bez ATR, nowa wersja cech, razem z I0561/I0562) wymaga zmian w `sh/setup.py` i `evaluation/contract.py` |
+| I0792 | Świece resamplowane (M3/H8): `_merge_tail` nie aktualizuje `parts/complete` | nowe wejście: strategie SH z sygnałem M3 dostałyby świeże triggery | hunk `f2ed7c2` razem z blokadą wejść przy `source=RESAMPLED` w każdym TF strategii i w cechach Quant |
+| I0794 | Bufor świec przeliczany na UTC bieżącym offsetem – po zmianie DST starsze świece przesunięte o 1 h | nowe wejście (inne poziomy dnia/sesji w ścieżce A) | offset per świeca z potwierdzonym modelem DST, ponowny backfill i trening |
+| I0191 | Microstructure w migawce przeliczana tylko przy nowej M1, klasyfikator 10 s dostaje stan sprzed ~60 s | nowe wejście: świeży `data_time` zdejmował MODEL_REQUIRED_STALE | wdrożone tylko zaostrzająco/informacyjnie (`919e67f`): wartości z bieżącego arkusza, `ttl_s` 10 s, `book_data_time`; `data_time` jak w 1.46 |
+| I0613 | `data_time` rekordu DXY = `as_of` migawki, nie czas ostatniej świecy DXY | fail-open: TTL H1 wycinałby `ctx:dxy_*` wcześniej, zmiana p MetaModelu | wdrożone: `data_time` / `available_at` XAU_DXY w `compact()` (informacyjnie, `42639de`) |
+| I0808 | Drawdown od historycznego MAX(equity) bez korekty o wypłaty – trwałe DRAWDOWN_BREACH | nowe wejście: korekta zdjęłaby DRAWDOWN_BREACH | wdrożone: `drawdown_note='PEAK_INCLUDES_CAPITAL_FLOWS'` (`94f9722`); decyzja o logice szczytu |
+| I0152 | `claude-fable-5-2` poza cennikiem i fallbackiem (D13) | jak §4.2 | jak §4.2 |
+| I0326 | `rank_adjust` ASSIST liczony także dla WATCH/EARLY bez próbki (cechy „as-of now”) | nowe wejście: bonus 0 zmienia ranking selektora AUTO | wdrożone: pole `feature_source` (SAMPLE/ASOF_NOW) w kontrakcie predykcji |
+| I0220 | RL_PPO na żywo zawsze BLOCKED_DATA (brak źródła pozycji) | NO_SPEC: mapowanie lotów na jednostki treningu nie ma specyfikacji | wdrożone: RL_PPO w NO_LIVE_PATH, DISABLED z powodem (I0464); decyzja o mapowaniu pozycji |
+| I0455 (I0462), I0791 | `data_time` rodzin = otwarcie świecy zamiast zamknięcia | nowe wejście: MODEL_REQUIRED_STALE 1 TF później; pole `available_at` też nie jest neutralne (fail-open w Quant ASSIST) | konwencja czasu razem z progiem wieku REQUIRED (jak I0399) |
+| I0062 | Koszty etykiet w 5 implementacjach, `sh_models` ignoruje prowizję użytkownika | nowe wejście: etykiety modeli bramkujących zmieniają się w obie strony | konsolidacja kosztów etykiet z wersjonowaniem i ponowną walidacją (Etap 4 koszty, `not_done` – grupa TRAINING_LABEL) |
+| I0049 | Trzy metody przeliczenia prowizji na cenę | fail-open: plan triażu (stare artefakty INCOMPATIBLE) zdjąłby wstrzymania legacy ML w ASSIST | część scalp zrobiona w I0738; etykiety (`ml/offline`, `extind/trainer`, `ml/scalp_task`) – wspólna `commission_price` i znacznik `cost_conversion` w nowych datasetach |
+| I0362 | Fazowanie jednostek Event GRU od początku segmentu (= D22) | nowe wejście (jak D22) | jak D22 |
+| I0753 | Symbol złota brokera inny niż `XAUUSD`/`XAUUSD-` nie jest rejestrowany – trening i worker prognoz padają | nowe wejście: zdjęcie MODEL_REQUIRED_UNAVAILABLE dla `forecast:gold_candles` w REQUIRED | rejestracja symbolu (trening i worker razem) |
+| I0559 | `rules()` kończy się bez migawki SH – brak rekordu `rule:news` | nowe wejście: rekord READY bez migawki zdejmuje MODEL_REQUIRED_UNAVAILABLE | wdrożone: jawny rekord BLOCKED_DATA z powodem (`c68f3b1`) |
+| I0799 | Zadanie DAG po TIMEOUT dalej zajmuje wątek puli (BUSY_PREVIOUS) | fail-open: dodatkowe niekompletne generacje usuwają rekordy rodzin ASSIST i ich MODEL_ASSIST_HOLD | wdrożone: miękkie zależności gałęzi predykcji (`c1bcf72`); głodzenie puli do decyzji |
+
+### 4.4 S0 wdrożone tylko w wariancie bezpiecznym (zaostrzającym albo opisowym)
+
+Fala 2 ma 16 takich pozycji: 14 NAPRAWIONYCH i 2 JUŻ_NAPRAWIONE. Do tego dochodzą D1 i D4 z §4.2.
+
+| Klucz | Wdrożono | Nie wdrożono (S0) |
+|---|---|---|
+| I0015, I0562 | pokryte przez D4: jedna fabryka kandydata SH, FEAT-1 bit w bit, HOLD = OR | rekonstrukcja TabICL bez `market_regime` (tylko prezentacja) |
+| I0101 | uszkodzony `history.json` Centrum Treningowego nie przerywa startu (plik zachowany jako `.corrupt-<czas>`) | tolerancja awarii konstruktorów usług (`_build`) – start dalej fail-closed |
+| I0120 | `snapshot_before` kopiuje pliki ustawień raz na wersję do `backups/pre-<wersja>/` | polecenie `rollback-config` (przywróciłoby `start_mode` / `live_autobind` / AUTO_SH) |
+| I0315 | blok `sh` w panelu z wartościami, które SH naprawdę czyta (profil DEFAULT) | przełączenie SH na profil skalibrowany (po walidacji edge z kosztami) |
+| I0327 | opis pola `ml.assist_rank_weight` i informacja o skali bonusu | przycięcie bonusu `assist_rank_cap` (może zdjąć CONFLICT) |
+| I0338 | `/api/v1/models/dt-ranker/status`: `training_path=NOT_IMPLEMENTED` | trening i rejestr rankera (NO_SPEC) |
+| I0440 (I0443, I0447) | `required_models_check()` w `/api/v1/decision/status` (TH_* poza Quant ASSIST = MISSING) | dostarczanie predykcji trainhub do `_preds` (zdjęcie blokady) |
+| I0709 | ryzyko pozycji na innym symbolu = max(dziś, kalkulator symbolu), nieznane = blokada `OPEN_POSITION_RISK_UNKNOWN` | obniżenie zawyżonego ryzyka pozycji na innym symbolu |
+| I0718 | `setup_flags` (DATA_INCOMPLETE), `setup_components_basis`, `setup_score_measured` – tylko informacyjnie | zmiana `setup_score` koszyka (ranking, SH, `ctx:heuristic_score`) |
+| I0744 | poniedziałkowy `last_traded_day_range` jako dodatkowa przeszkoda TP pakietu | zmiana wejść detekcji (`prev_day_range`, `prev_session_profile`) |
+| I0748 | `unmanaged_plans`, log `PLANS_OTHER_SYMBOL`, pole `sh_open_plans_warning` | zarządzanie planami innego symbolu (mogłoby wysłać OPEN_HEDGE) |
+| I0756 | narzędzia agenta zwracają widok z chwili oceny i osobny blok `after_as_of` (NEWER_DATA_AVAILABLE) | wstrzymywanie albo podmiana danych |
+| I0774 | wejście HEDGING rezerwuje 2 miejsca w czasie wysyłania | przekazanie zarezerwowanego miejsca nodze hedge |
+| I0864 | REQUIRED TSFM z niepełnym pasmem: STALE / NOT_CONFIRMING | pierwotny plan (`neutral_band=None` znosił wszystkie wiersze TSFM) |
+| I0867 | ostrzeżenie `BUDGET_NOT_ENFORCEABLE_UNKNOWN_PRICE`, `cost_status` w `last_run_meta` | egzekwowanie budżetu dla modelu bez ceny (przy VETO zamieniłoby weta w AI_NO_VETO) |
+
+## 5. Pozostałe NIE_NAPRAWIONE (bez dopisku S0)
+
+| Klucz | Klasa | Sprawa | Powód |
+|---|---|---|---|
+| I0086 | S1 | `api/app.py` to monolit (`create_app` ok. 3900 linii, 436 tras) | Fala 2 nie mogła tego zrobić: 7 innych grup edytowało równolegle `api/app.py`. **Zrobione w Etapie 4 (krok B):** 436 handlerów → `api/routes/` (35 modułów, 47 funkcji `register`), trasy i odpowiedzi identyczne. |
+| I0119 | S1 | Specyfikacja XAUUSD (point/tick 0.01, kontrakt 100) zaszyta jako fallback w 25 miejscach | Migracja do jednego `symbol_spec` musi być bit w bit z golden A/SH i dotyka ścieżek TP/BE realnych pozycji. Jest tylko test zapadkowy, który pilnuje, żeby liczba fallbacków nie rosła (`3977bfb`). Pozycja zostaje otwarta. |
+
+## 6. Komponenty NOT_IMPLEMENTED i NO_SPEC
+
+Źródło: `docs/quant/INVENTORY.json`, pole `code_state`. Zgodnie z zasadą 6 te komponenty są zgłoszone, ale nie implementowane: nie wolno
+ich zgadywać z nazwy (triaż, S0 g). `models check` raportuje je jako NO_SPEC / NOT_IMPLEMENTED i nigdy jako „działa”.
+
+| Id | Stan | Nazwa |
+|---|---|---|
+| `ext:catboost` | NOT_IMPLEMENTED | CatBoost wspomniany w dokumentacji / traceability (M06); brak implementacji i zależności |
+| `mm:sdom` | NO_SPEC | SDOm Optimization Engine |
+| `mm:quant_momentum` | NO_SPEC | Quant Ultimate Momentum Pro / Quant 2nd Model / Momentum AI Fusion |
+| `mm:renko` | NO_SPEC | Renko Regression Forecasting |
+| `mm:head_shoulders` | NO_SPEC | Head & Shoulders Structure Detector |
+| `mm:data_grabber` | NO_SPEC | Multi-TF Data Grabber Lite |
+| `mm:chart_sync` | NO_SPEC | MT5 Multi-Timeframe Chart Synchronization |
+| `extind:PAL02M` | NO_SPEC | PAL02M (tożsamość nieustalona) |
+
+Inwentarz ma 7 pozycji NO_SPEC: sześć `mm:*` i `extind:PAL02M`, co zgadza się z `models check` (NO_SPEC 7, §8). Pokrewne pozycje S0 (g)
+z fali 2: I0220 (mapowanie pozycji RL_PPO) i I0338 (trening rankera dt-ranker).
+
+## 7. Etap 4 – obszary
+
+Szczegóły: `docs/arch146/ETAP4_KONSOLIDACJA.md`. Golden w każdym obszarze jest identyczny względem `final_wave_cf5d941`
+(`replay_A_strategies`, `replay_B_pack_summary`, `replay_B_pack_report`).
+
+Kolumny „Wpisy `moved`” i „Wpisy `not_done`” to liczby wpisów w wynikach obszaru. Kilka wpisów `moved` to uwagi typu „bez zmian, już
+w Runtime”, a nie przeniesienia.
+
+| Obszar | Commity | Wpisy `moved` | Wpisy `not_done` | Zrobione (skrót) | Not_done (skrót) |
+|---|---|---|---|---|---|
+| Koszty | 10 | 7 | 6 | Jeden resolver `costs/` (PMW-COSTS-1): 6 torów decyzyjnych (`costs.TRACKS`: ACTIVE, EVALUATION_ACTIVE, SH, EVALUATION_SH, SCALP, QUANT_LABEL); `costs.POLICIES` tylko do odczytu; inwentarz `costs.OUTSIDE_RESOLVER` (17 miejsc z powodem) | etykiety ML / trainhub / extind, słownik replay scalp i tor SH poza resolverem; flaga O7 / D2(b) `costs.unified_v2` nie dodana (nowy klucz config) |
+| Cechy i ledgery | 5 | 0 | 4 | `features/schemas.py` – rejestr schematów z odciskiem wyjścia buildera i strażnikiem pokrycia; `ledgers/view.py` (PMW-LEDGER-VIEW-1) – widok wszystkich magazynów | odcisk w manifestach artefaktów nie jest podłączony (formaty `data/`); buildery rodzin statystycznych bez etykiety schematu |
+| Trening (blokady, DatasetRef, promocja) | 3 | 14 | 10 | `masterquo/locks.py` (PMW-LOCKS-1, liść L0): jedna usługa blokad treningu, eksportu, rejestrów i zadań; `contracts/promotion.py` (D6) i `contracts/dataset_ref.py` (I0064) z shimami | brak nowej wyłączności tam, gdzie jej nie było; DatasetRef bez Legacy ML / MetaModelu / SDformer / Granite; D6 krok 1 tylko w ML |
+| Producenci | 4 | 11 | 6 | `quant/ids.PRODUCERS` jedynym źródłem id (126 id); inwentarz Quant, katalog modeli, macierz SH i inwentarz MM jako widoki | pełne PRODUCERS z adapterami stanu/użycia; kopie list id w obszarach chronionych |
+| Cykl i martwy kod | 3 | 4 | 6 | `TFView` → `indicators/view.py`, `analysis` nie importuje `strategies`; baseline krawędzi w górę 63 → 60; strażniki martwego kodu backendu (AST) i frontendu | przechodnia ścieżka przez importy leniwe zostaje; stos wykresów 1.29–1.36 (1711 linii) nieosiągalny, ale nieusunięty (decyzja właściciela) |
+| DQ | 4 | 14 | 7 | Rdzeń kontroli jakości danych w `data/quality.py` (PMW-DQ-CORE-1); Quant snapshot QC, raporty marketdata, eksport prognoz, Kronos/TSFM, Monte Carlo na wspólnych prymitywach | deduplikacja z rewizjami (różne definicje kopii), `mm/data.quality` (numpy), kontrole wewnątrz algorytmów wskaźników |
+| Composition root | 2 | 9 | 7 | Usługi warstwy HTTP buduje `runtime.py` (`rt.api_services`: security, procesy treningu, NSS, presety, silnik wskaźników) | Studio i CLI to osobne procesy; OwnerLicenses zostaje w `owner_routes` (edycja OWNER) |
+| Routery API | 6 | 8 | 3 | `api/app.py` → `api/routes/<domena>.py` (436 handlerów, 35 modułów, 47 `register`), `api/schemas.py`, re-eksport nazw z `masterquo.api.app` | ścieżka pliku `lab:M42_trade_pad` w `quant/ids.EXTRA_PRODUCERS` wskazuje jeszcze `api/app.py`; stały test podziału sprawdza tylko GET bez parametrów |
+| **Razem** | **37** | **67** | **49** | | |
+
+## 8. Wyniki kontroli (z CHECKS.md)
+
+**Środowisko kontroli:**
+- kontener Linux (Python 3.13.18, `/home/user/venv`), symulator MT5 (FakeMT5);
+- brak terminala MT5 i Windows, brak klucza Anthropic;
+- kontrole wykonano w sobotę, gdy symulator jest zamknięty na weekend, dlatego testy z rynkiem uruchomiono z
+  `MQ_FAKE_MARKET_ALWAYS_OPEN=1` (opisane w narzędziach).
+
+| Kontrola | Polecenie | Wynik |
+|---|---|---|
+| Pełne testy offline (stan po Etapie 4 faza 1, `505f75a`) | `python tools/run_tests.py` | 3864 testy, 0 porażek, 33 pominięte, lint OK („WSZYSTKIE TESTY OFFLINE ZALICZONE”) |
+| Golden replay po fazie 1 (`280b6f1`) i fazie 2 (`082575f`) | `tools/golden_run.py replay` + `compare` z `final_wave_cf5d941` | identyczne (`replay_A_strategies`, `replay_B_pack_summary`, `replay_B_pack_report`) |
+| Testy API + strażniki po fazie 2 | celowane (`test_arch146_e4_*`, architecture, tools_cli, platform_misc, platform_api, wf32) | 194 OK |
+| routes_inventory | `python tools/routes_inventory.py --check` | ZGODNE (522 trasy OWNER, 513 CLIENT) |
+| doctor | `python -m masterquo doctor` (tymczasowy katalog danych) | BRAK BŁĘDÓW KRYTYCZNYCH; uwagi środowiskowe: Linux, brak pakietu MetaTrader5 (tylko Windows), brak klucza Anthropic, model Claude nieustawiony |
+| quant inventory | `python -m masterquo quant inventory` | 126 komponentów, 126 sklasyfikowanych, z adapterem 58, NOT_APPLICABLE uzasadnione 60, brakujące 0; operacyjnie gotowe 0, zwalidowane 0 (świeża instalacja bez treningu – poprawny stan) |
+| migration_check | `MQ_FAKE_MARKET_ALWAYS_OPEN=1 python tools/migration_check.py --old-ref ee5888a` | 13/13 PASS (przed podbiciem wersji; ponowić na 1.46.1) |
+| check_requirements_win | `python tools/check_requirements_win.py` | OK (wszystkie pliki requirements, cp312 i cp313) |
+| Go (desktop) | `go vet ./...`, `go test ./...` | OK |
+| Frontend | `npx tsc --noEmit`, `npm run build` (vite) | OK; `frontend/dist` przebudowany i zacommitowany |
+| integration_matrix | `python tools/integration_matrix.py --check` | 28/37 – brakujące to wyłącznie strony/testy UI 1.33 usunięte przy przebudowie interfejsu 1.42 (macierz archiwalna, opisane w narzędziu) |
+| models check (smoke + live 60 s, środowiska modeli i oficjalne wagi) | `python -m masterquo models check --smoke --live 60` (`env_all.sh`) | pierwszy przebieg: DZIAŁA 114, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, BŁĄD 1 (`analysis:montecarlo` – nieaktualny smoke sprzed D11, poprawiony w `bd0d842`); przebieg końcowy: `docs/arch146/etap5/models_check_smoke_live.*` |
+
+**NIEZWERYFIKOWANE (nie da się tego sprawdzić w tym środowisku):**
+- `agent:claude` – brak klucza Anthropic; kontrakt sprawdzony, wywołanie API nie;
+- `extind:IQ_GOLD_GANN` i `extind:IQ_STAR_LINES` – natywne wskaźniki MQL5 Market działają tylko w terminalu MT5 na Windows z licencją;
+  strona bota sprawdzona na kopercie syntetycznej.
+
+**Zmiany statusów względem Etapu 3:**
+- BŁĄD → DZIAŁA: `rule:news`, `family:TS_ARIMA`, `TS_SARIMAX`, `VOL_GARCH`, `MICROSTRUCTURE`, `KALMAN_LS`, `BREAKOUT`, `SEQ_LSTM`,
+  `SEQ_GRU`, `NLP_SENTIMENT`;
+- NIEZWERYFIKOWANY → DZIAŁA: `kronos:Kronos-small`, `tsfm:chronos2`, `granite_ttm`, `tirex2`, `quant:tabicl_v2`.
+
+„DZIAŁA” oznacza, że działa ścieżka techniczna (trening → artefakt → predykcja → kontrakt, ścieżka na żywo) na danych SYNTHETIC_TEST.
+Nie mówi nic o jakości modelu.
+
+Do uzupełnienia: pełne testy i `--legacy` na 1.46.1, `migration_check` na 1.46.1, testy z rozpakowanych paczek, `verify_release`.
