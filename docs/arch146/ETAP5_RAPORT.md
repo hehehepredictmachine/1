@@ -1,9 +1,16 @@
 # Etap 5 – raport końcowy przebudowy (Apollo23 1.46.1)
 
-Gałąź `claude/architektura-modele-146`, wersja **1.46.1**, stan na 2026-11-28. Raport zbiera wyniki Etapów 0–5. Każda liczba poniżej
-została policzona skryptem ze źródeł przebudowy: zgłoszenia (`items.json`), triaż (`triage_all.json`), werdykty sceptyka
-bezpieczeństwa (`safety_verdicts.json`), status fali 2 (`wave2_final_status.json`), wyniki Etapu 4 (`etap4_phase1_results.json`,
-`etap4_phase2_results.json`), `git log` gałęzi (commity „D<n>”) i `docs/quant/INVENTORY.json`. Szczegóły etapów:
+Gałąź `claude/architektura-modele-146`, wersja **1.46.1**, stan na 2026-11-28. Raport zbiera wyniki Etapów 0–5. Skąd są liczby:
+- triaż, fala 2, liczniki Etapu 4 (commity, `moved`, `not_done`) i przebieg końcowy models check – skrypt `etap5_numbers.py` na
+  zgłoszeniach (`items.json`), triażu (`triage_all.json`), werdyktach sceptyka bezpieczeństwa (`safety_verdicts.json`), statusie fali 2
+  (`wave2_final_status.json`), wynikach Etapu 4 (`etap4_phase1_results.json`, `etap4_phase2_results.json`) i `git show eb3d217`;
+- fala 2a / 2b (§1), zmiana golden ścieżki A (§3, z `golden_path_A_change.md`), porównanie API (§5, I0086, z `api_cmp_krokB.md`),
+  wyniki kontroli (§8, z `CHECKS.md`), opisy obszarów Etapu 4 (§7, z `etap4_*_results.json`) oraz liczby z drzewa git (wersje legacy
+  ML, fallbacki I0119, handlery API, linie stosu wykresów, źródło ATR kandydata SH) – skrypt `etap5_numbers_r4.py`;
+- decyzje fali 1 – `ETAP2_PROJEKT.md` §7 i `git log` gałęzi (commity „D<n>”, wycofania D13 i D22);
+- komponenty NOT_IMPLEMENTED i NO_SPEC (§6) – `docs/quant/INVENTORY.json`.
+
+Szczegóły etapów:
 `ETAP0_STAN_WYJSCIOWY.md`, `ETAP1_DIAGNOZA.md`, `ETAP2_PROJEKT.md` (§7: decyzje D1–D23), `ETAP3_MODELE.md`, `ETAP4_KONSOLIDACJA.md`.
 `ETAP4_KONSOLIDACJA.md` pochodzi z równoległej gałęzi dokumentacji Etapu 5 (commit `a07b1c4`, gałąź `worktree-wf_78f9f0ed-d86-1`).
 W tej gałęzi jeszcze go nie ma; pojawi się po scaleniu tamtej gałęzi.
@@ -118,7 +125,7 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
 4. **Zalecane retreningi.** Nowa semantyka działa tylko w nowych modelach, a stare działają dalej z wejściem jak dotąd:
    - **Legacy ML** (`python -m masterquo training run --tasks ml`), z powodu kilku zmian:
      - cechy stref `MQ-FEAT-1.3.0` (I0837–I0843, I0865); champion `MQ-FEAT-1.2.0` dostaje wejście bez zmian;
-     - etykiety `MQ-LABEL-1.1.0` z realnym poślizgiem w backfillu offline (I0048);
+     - koszt etykiet `MQ-COST-1.2.0`: realny poślizg w backfillu offline (I0048; polityka etykiet `MQ-LABEL-1.1.0` bez zmian);
      - zbiór runu bez duplikatów (I0061);
      - walidacja `MQ-VALIDATION-1.1.0` (I0731);
      - prowizja z historii nigdy niższa niż dotąd (I0735).
@@ -225,8 +232,14 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
 
   W SHADOW zmieniają się oceny i ledger. W ASSIST ze starym artefaktem działa QFENCE. REQUIRED przechodzi z READY na nie READY, czyli
   **zaostrza**. D11: rekord Monte Carlo opisuje prawdziwy stan usługi, ale zostaje DISABLED (bez nowego wejścia).
-- **TabICL (I0017, I0538)** – kontekst z kolumnami ATR w nowych wierszach i strategia jako one-hot (`PMW-QUANT-TABICL-2`). Zmienia się
-  tylko `confidence` / `p_event_raw` (panel, DecisionRecord), poza werdyktem, HOLD i rankingiem. **Neutralne** dla decyzji.
+- **TabICL i ATR kandydata (I0017, I0538)** – strategia jako one-hot w kontekście TabICL (`PMW-QUANT-TABICL-2`); `confidence` /
+  `p_event_raw` (panel, DecisionRecord) są poza werdyktem, HOLD i rankingiem. I0017 (`451bf27`) dodał `features.atr_m5` do kandydatów
+  oceny: scalp z `plan.range.atr_m5`, SH z `su.pack.features.atr_m5` (wspólna fabryka koordynatora i ledgera). Z tej wartości
+  `quant/features.py` buduje `ctx:risk_atr` i `fcp:*:d_atr` / `band_atr`, więc kolumny ATR trafiają nie tylko do TabICL, ale też do cech
+  Quant nowych wierszy ledgera kandydatów scalp (`SCALP_SHADOW`, FEAT-4) i do nowych MetaModeli po treningu. Plany SH nie ustawiają dziś
+  `pack.features`, więc w wierszach SH tych kolumn dalej brakuje (§4.3, I0578). Stare MetaModele dostają wejście bit w bit (kolumn ATR
+  nie ma w ich `feature_names`). **Neutralne** dla dzisiejszych decyzji; nowy MetaModel po treningu i jawnej aktywacji może z nich
+  korzystać.
 - **Wejścia badawcze (I0803, I0804, I0805, I0806, I0858)** – nowe kolumny `rm:*` z poprawną maską braków i świeżością. Istniejące
   artefakty dostają identyczne wejścia. Zmiana działa tylko w nowych modelach po retreningu. **Neutralne** do retreningu.
 
@@ -512,22 +525,22 @@ Kategorie powodów S0:
 | I0832 | PLAN_REVISED wykrywane progiem 0,15% ceny – SL dryfuje bez nowej wersji | nowe wejście (nowa wersja setupu może zmienić FAIL→PASS bramki ML w ASSIST) | brak; decyzja o progu PLAN_REVISED razem z wersjonowaniem predykcji ML po `(setup_id, version)` |
 | I0863 | Stałe `event_key` S09/S02 łączą niezależne zdarzenia | nowe wejście (nowe sygnały po rozdzieleniu zdarzeń) | brak; decyzja o rozdzieleniu `event_key` S09/S02 razem z regułą grupowania po `event_id` i histerezą selektora (I0829) |
 | I0116 | Haki testowe w zmiennych środowiskowych działają w produkcyjnych runtime prognoz | fail-open: usunięcie zmiennych zdejmuje wstrzymanie ASSIST Kronos/TSFM | wdrożone: ostrzeżenie `TEST_HOOK_ACTIVE` w dzienniku (`165ec48`); do decyzji usunięcie haków z paczki klienta |
-| I0615 | Scalp A/B = UNAVAILABLE bez procesu workera prognoz (np. `forecast.enabled=false`) | nowe wejście (nowa cecha MetaModelu, zmiana znaczenia `forecast.enabled=false`) | wdrożone: dokładny `reason_code` (FORECAST_DISABLED_NO_WORKER, NO_CANDLE_ENV, WORKER_RESTART, STARTING, NO_DATA) |
-| I0578 | Kandydat SH na żywo nie niesie `atr_m5` – `ctx:risk_atr`, `fcp:*:d_atr` zawsze brakujące w ocenie Quant SH | fail-open: kolumny mogą zdjąć MODEL_QUANT_HOLD | wariant bezpieczny (flaga OFF, OR z oceną bez ATR, nowa wersja cech, razem z I0561/I0562) wymaga zmian w `sh/setup.py` i `evaluation/contract.py` |
+| I0615 | Scalp A/B = UNAVAILABLE bez procesu workera prognoz (np. `forecast.enabled=false`) | nowe wejście (nowa cecha MetaModelu, zmiana znaczenia `forecast.enabled=false`) | wdrożone: dokładny `reason_code` (FORECAST_DISABLED_NO_WORKER, NO_CANDLE_ENV, WORKER_RESTART, STARTING, NO_DATA); do decyzji: czy uruchamiać worker prognoz przy `forecast.enabled=false` (nowa cecha `fc:scalp:*` MetaModelu Quant, inne znaczenie tego ustawienia) |
+| I0578 | Kandydat SH na żywo nie niesie `atr_m5` – `ctx:risk_atr`, `fcp:*:d_atr` brakujące w ocenie Quant SH | fail-open: kolumny mogą zdjąć MODEL_QUANT_HOLD | częściowo zmienione przez I0017 (`451bf27`), bez flagi z warunku 1 sceptyka: wspólna fabryka kandydata SH (koordynator `decision/coordinator.py:378`, ledger `evaluation/service.py:193`) czyta `su.pack.features.atr_m5`, ale plany SH (`sh/pack/engine.py`, `sh/service.py`) nie ustawiają `pack.features`, więc w ocenie SH kolumn ATR dalej brakuje; stare MetaModele mają wejście bit w bit, w ASSIST obowiązuje je QFENCE. Do decyzji: podanie `atr_m5` / `atr_m1` z `sh/setup.py` i to, czy nowe MetaModele mogą używać `ctx:risk_atr` / `fcp:*:d_atr` w ocenie SH – warunek 1 sceptyka (flaga domyślnie OFF) nie jest spełniony, więc samo podanie wartości włączy te kolumny bez flagi |
 | I0792 | Świece resamplowane (M3/H8): `_merge_tail` nie aktualizuje `parts/complete` | nowe wejście: strategie SH z sygnałem M3 dostałyby świeże triggery | hunk `f2ed7c2` razem z blokadą wejść przy `source=RESAMPLED` w każdym TF strategii i w cechach Quant |
 | I0794 | Bufor świec przeliczany na UTC bieżącym offsetem – po zmianie DST starsze świece przesunięte o 1 h | nowe wejście (inne poziomy dnia/sesji w ścieżce A) | offset per świeca z potwierdzonym modelem DST, ponowny backfill i trening |
 | I0191 | Microstructure w migawce przeliczana tylko przy nowej M1, klasyfikator 10 s dostaje stan sprzed ~60 s | nowe wejście: świeży `data_time` zdejmował MODEL_REQUIRED_STALE | wdrożone tylko zaostrzająco/informacyjnie (`919e67f`): wartości z bieżącego arkusza, `ttl_s` 10 s, `book_data_time`; `data_time` jak w 1.46 |
-| I0613 | `data_time` rekordu DXY = `as_of` migawki, nie czas ostatniej świecy DXY | fail-open: TTL H1 wycinałby `ctx:dxy_*` wcześniej, zmiana p MetaModelu | wdrożone: `data_time` / `available_at` XAU_DXY w `compact()` (informacyjnie, `42639de`) |
+| I0613 | `data_time` rekordu DXY = `as_of` migawki, nie czas ostatniej świecy DXY | fail-open: TTL H1 wycinałby `ctx:dxy_*` wcześniej, zmiana p MetaModelu | wdrożone: `data_time` / `available_at` XAU_DXY w `compact()` (informacyjnie, `42639de`); do decyzji: czy `data_time` rekordu DXY ma być czasem ostatniej świecy DXY (TTL H1 w Quant wycina wtedy `ctx:dxy_*` ok. 1 h wcześniej), razem z nową wersją cech |
 | I0808 | Drawdown od historycznego MAX(equity) bez korekty o wypłaty – trwałe DRAWDOWN_BREACH | nowe wejście: korekta zdjęłaby DRAWDOWN_BREACH | wdrożone: `drawdown_note='PEAK_INCLUDES_CAPITAL_FLOWS'` (`94f9722`); decyzja o logice szczytu |
 | I0152 | `claude-fable-5-2` poza cennikiem i fallbackiem (D13) | jak §4.2 | jak §4.2 |
-| I0326 | `rank_adjust` ASSIST liczony także dla WATCH/EARLY bez próbki (cechy „as-of now”) | nowe wejście: bonus 0 zmienia ranking selektora AUTO | wdrożone: pole `feature_source` (SAMPLE/ASOF_NOW) w kontrakcie predykcji |
+| I0326 | `rank_adjust` ASSIST liczony także dla WATCH/EARLY bez próbki (cechy „as-of now”) | nowe wejście: bonus 0 zmienia ranking selektora AUTO | wdrożone: pole `feature_source` (SAMPLE/ASOF_NOW) w kontrakcie predykcji; do decyzji: czy zerować bonus ML dla WATCH/EARLY (zmienia wybór selektora AUTO i CONFLICT; wariant `max(0, bonus)` też nie tylko zaostrza) |
 | I0220 | RL_PPO na żywo zawsze BLOCKED_DATA (brak źródła pozycji) | NO_SPEC: mapowanie lotów na jednostki treningu nie ma specyfikacji | wdrożone: RL_PPO w NO_LIVE_PATH, DISABLED z powodem (I0464); decyzja o mapowaniu pozycji |
 | I0455 (I0462), I0791 | `data_time` rodzin = otwarcie świecy zamiast zamknięcia | nowe wejście: MODEL_REQUIRED_STALE 1 TF później; pole `available_at` też nie jest neutralne (fail-open w Quant ASSIST) | konwencja czasu razem z progiem wieku REQUIRED (jak I0399) |
 | I0062 | Koszty etykiet w 5 implementacjach, `sh_models` ignoruje prowizję użytkownika | nowe wejście: etykiety modeli bramkujących zmieniają się w obie strony | konsolidacja kosztów etykiet z wersjonowaniem i ponowną walidacją (Etap 4 koszty, `not_done` – grupa TRAINING_LABEL) |
 | I0049 | Trzy metody przeliczenia prowizji na cenę | fail-open: plan triażu (stare artefakty INCOMPATIBLE) zdjąłby wstrzymania legacy ML w ASSIST | część scalp zrobiona w I0738; etykiety (`ml/offline`, `extind/trainer`, `ml/scalp_task`) – wspólna `commission_price` i znacznik `cost_conversion` w nowych datasetach |
 | I0362 | Fazowanie jednostek Event GRU od początku segmentu (= D22) | nowe wejście (jak D22) | jak D22 |
 | I0753 | Symbol złota brokera inny niż `XAUUSD`/`XAUUSD-` nie jest rejestrowany – trening i worker prognoz padają | nowe wejście: zdjęcie MODEL_REQUIRED_UNAVAILABLE dla `forecast:gold_candles` w REQUIRED | rejestracja symbolu (trening i worker razem) |
-| I0559 | `rules()` kończy się bez migawki SH – brak rekordu `rule:news` | nowe wejście: rekord READY bez migawki zdejmuje MODEL_REQUIRED_UNAVAILABLE | wdrożone: jawny rekord BLOCKED_DATA z powodem (`c68f3b1`) |
+| I0559 | `rules()` kończy się bez migawki SH – brak rekordu `rule:news` | nowe wejście: rekord READY bez migawki zdejmuje MODEL_REQUIRED_UNAVAILABLE | wdrożone: jawny rekord BLOCKED_DATA z powodem (`c68f3b1`); do decyzji: czy oceniać `rule:news` bez migawki SH (rekord READY zdejmie MODEL_REQUIRED_UNAVAILABLE:rule:news przy REQUIRED i Quant ASSIST) |
 | I0799 | Zadanie DAG po TIMEOUT dalej zajmuje wątek puli (BUSY_PREVIOUS) | fail-open: dodatkowe niekompletne generacje usuwają rekordy rodzin ASSIST i ich MODEL_ASSIST_HOLD | wdrożone: miękkie zależności gałęzi predykcji (`c1bcf72`); głodzenie puli do decyzji |
 
 ### 4.4 S0 wdrożone tylko w wariancie bezpiecznym (zaostrzającym albo opisowym)
@@ -556,8 +569,8 @@ Fala 2 ma 16 takich pozycji: 14 NAPRAWIONYCH i 2 JUŻ_NAPRAWIONE. Do tego dochod
 
 | Klucz | Klasa | Sprawa | Powód |
 |---|---|---|---|
-| I0086 | S1 | `api/app.py` to monolit (`create_app` ok. 3900 linii, 436 tras) | Fala 2 nie mogła tego zrobić: 7 innych grup edytowało równolegle `api/app.py`. **Zrobione w Etapie 4 (krok B):** 436 handlerów → `api/routes/` (35 modułów, 47 funkcji `register`), trasy i odpowiedzi identyczne. |
-| I0119 | S1 | Specyfikacja XAUUSD (point/tick 0.01, kontrakt 100) zaszyta jako fallback: 26 literalnych fallbacków w 19 plikach (stan fali 2, lista w teście zapadkowym `3977bfb`; zgłoszenie podawało 25 miejsc) | Migracja do jednego `symbol_spec` musi być bit w bit z golden A/SH i dotyka ścieżek TP/BE realnych pozycji. Jest tylko test zapadkowy, który pilnuje, żeby liczba fallbacków nie rosła (`3977bfb`). Pozycja zostaje otwarta. |
+| I0086 | S1 | `api/app.py` to monolit (`create_app` ok. 3900 linii, 436 tras) | Fala 2 nie mogła tego zrobić: 7 innych grup edytowało równolegle `api/app.py`. **Zrobione w Etapie 4 (krok B):** 431 z 436 handlerów → `api/routes/` (35 modułów, 47 funkcji `register…`); w `api/app.py` zostało 5 (`/`, `/assets`, `/static`, `/api/v1/health`, `/api/v1/session`). Tabele tras (OWNER 522, CLIENT 513) i OpenAPI identyczne. Odpowiedzi 285 tras GET (jednorazowa sonda, w tym 42 z parametrami ścieżki; `/api/v1/zones/map` pominięta) identyczne poza polami zależnymi od czasu. Metod zapisujących (POST/PUT/DELETE) nie porównywano, a stały test podziału sprawdza tylko GET bez parametrów. |
+| I0119 | S1 | Specyfikacja XAUUSD (point/tick 0.01, kontrakt 100) zaszyta jako fallback (zgłoszenie: 25 miejsc). Wyrażenie testu zapadkowego `3977bfb` znajduje 26 literalnych fallbacków w 19 plikach w chwili tego commitu (2026-11-24, w trakcie fali 2). Na końcu fali 2 (`cf5d941`) i w 1.46.1 to samo wyrażenie znajduje 21 w 16 plikach: 5 usunęły I0681/I0687 (`ab090df`, Monte Carlo: 3), I0476 (`c68f3b1`, `quant/adapters.py`) i I0025 (`93cf871`, `scalp/service.py`). Lista `KNOWN` w teście (26 w 19 plikach) działa jako górny limit | Migracja do jednego `symbol_spec` musi być bit w bit z golden A/SH i dotyka ścieżek TP/BE realnych pozycji. Jest tylko test zapadkowy, który pilnuje, żeby liczba fallbacków nie rosła (`3977bfb`). Pozycja zostaje otwarta. |
 
 ## 6. Komponenty NOT_IMPLEMENTED i NO_SPEC
 
@@ -593,10 +606,10 @@ w Runtime”, a nie przeniesienia.
 | Cechy i ledgery | 5 | 0 | 4 | `features/schemas.py` – rejestr schematów z odciskiem wyjścia buildera i strażnikiem pokrycia; `ledgers/view.py` (PMW-LEDGER-VIEW-1) – widok wszystkich magazynów | odcisk w manifestach artefaktów nie jest podłączony (formaty `data/`); buildery rodzin statystycznych bez etykiety schematu |
 | Trening (blokady, DatasetRef, promocja) | 3 | 14 | 10 | `masterquo/locks.py` (PMW-LOCKS-1, liść L0): jedna usługa blokad treningu, eksportu, rejestrów i zadań; `contracts/promotion.py` (D6) i `contracts/dataset_ref.py` (I0064) z shimami | brak nowej wyłączności tam, gdzie jej nie było; DatasetRef bez Legacy ML / MetaModelu / SDformer / Granite; D6 krok 1 tylko w ML |
 | Producenci | 4 | 11 | 6 | `quant/ids.PRODUCERS` jedynym źródłem id (126 id); inwentarz Quant, katalog modeli, macierz SH i inwentarz MM jako widoki | pełne PRODUCERS z adapterami stanu/użycia; kopie list id w obszarach chronionych |
-| Cykl i martwy kod | 3 | 4 | 6 | `TFView` → `indicators/view.py`, `analysis` nie importuje `strategies`; baseline krawędzi w górę 63 → 60; strażniki martwego kodu backendu (AST) i frontendu | przechodnia ścieżka przez importy leniwe zostaje; stos wykresów 1.29–1.36 (1711 linii) nieosiągalny, ale nieusunięty (decyzja właściciela) |
+| Cykl i martwy kod | 3 | 4 | 6 | `TFView` → `indicators/view.py`, `analysis` nie importuje `strategies`; baseline krawędzi w górę 63 → 60 w obszarze (po scaleniu z pozostałymi obszarami fazy 1, `280b6f1`: 50, tyle jest w 1.46.1); strażniki martwego kodu backendu (AST) i frontendu | przechodnia ścieżka przez importy leniwe zostaje; stos wykresów 1.29–1.36 (1706 linii w 1.46.1; 1711 przed usunięciem `STATUS_PL` w `79e3749`) nieosiągalny, ale nieusunięty (decyzja właściciela) |
 | DQ | 4 | 14 | 7 | Rdzeń kontroli jakości danych w `data/quality.py` (PMW-DQ-CORE-1); Quant snapshot QC, raporty marketdata, eksport prognoz, Kronos/TSFM, Monte Carlo na wspólnych prymitywach | deduplikacja z rewizjami (różne definicje kopii), `mm/data.quality` (numpy), kontrole wewnątrz algorytmów wskaźników |
 | Composition root | 2 | 9 | 7 | Usługi warstwy HTTP buduje `runtime.py` (`rt.api_services`: security, procesy treningu, NSS, presety, silnik wskaźników) | Studio i CLI to osobne procesy; OwnerLicenses zostaje w `owner_routes` (edycja OWNER) |
-| Routery API | 6 | 8 | 3 | `api/app.py` → `api/routes/<domena>.py` (436 handlerów, 35 modułów, 47 `register`), `api/schemas.py`, re-eksport nazw z `masterquo.api.app` | ścieżka pliku `lab:M42_trade_pad` w `quant/ids.EXTRA_PRODUCERS` wskazuje jeszcze `api/app.py`; stały test podziału sprawdza tylko GET bez parametrów |
+| Routery API | 6 | 8 | 3 | `api/app.py` → `api/routes/<domena>.py` (431 z 436 handlerów, 35 modułów, 47 funkcji `register…`; 5 tras zostaje w `api/app.py`), `api/schemas.py`, re-eksport nazw z `masterquo.api.app` | ścieżka pliku `lab:M42_trade_pad` w `quant/ids.EXTRA_PRODUCERS` wskazuje jeszcze `api/app.py`; stały test podziału sprawdza tylko GET bez parametrów |
 | **Razem** | **37** | **67** | **49** | | |
 
 ## 8. Wyniki kontroli (z CHECKS.md)
@@ -609,7 +622,7 @@ w Runtime”, a nie przeniesienia.
 
 | Kontrola | Polecenie | Wynik |
 |---|---|---|
-| Pełne testy offline (stan po Etapie 4 faza 1, `505f75a`) | `python tools/run_tests.py` | 3864 testy, 0 porażek, 33 pominięte, lint OK („WSZYSTKIE TESTY OFFLINE ZALICZONE”) |
+| Pełne testy offline (stan po Etapie 4 faza 1, `505f75a` – przed fazą 2 `082575f` i podbiciem wersji `0025646`) | `python tools/run_tests.py` | 3864 testy, 0 porażek, 33 pominięte, lint OK („WSZYSTKIE TESTY OFFLINE ZALICZONE”) |
 | Golden replay po fazie 1 (`280b6f1`) i fazie 2 (`082575f`) | `tools/golden_run.py replay` + `compare` z `final_wave_cf5d941` | identyczne (`replay_A_strategies`, `replay_B_pack_summary`, `replay_B_pack_report`) |
 | Testy API + strażniki po fazie 2 | celowane (`test_arch146_e4_*`, architecture, tools_cli, platform_misc, platform_api, wf32) | 194 OK |
 | routes_inventory | `python tools/routes_inventory.py --check` | ZGODNE (522 trasy OWNER, 513 CLIENT) |

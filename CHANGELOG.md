@@ -11,8 +11,10 @@ Dokumentacja:
 
 Zasady:
 - LIVE, Execution Lock i `start_mode` nietknięte: tryb wykonania, `start_mode` i `live_autobind` bez zmian;
-- w ścieżce zleceń nie ma nowego zlecenia otwierającego (po stronie wejść są tylko dodatkowe odmowy przed wysłaniem), ale są nowe
-  wysyłki zamykające i modyfikujące istniejące pozycje: ponowienia I0779, I0739, I0740 i zarządzanie I0745
+- w ścieżce zleceń nie ma nowego zlecenia otwierającego (po stronie wejść są tylko dodatkowe odmowy przed wysłaniem). Inne wejścia niż
+  dziś mogą się pojawić tylko pośrednio: przez efekt drugiego rzędu ścieżki A (selektor może wybrać i, po dzisiejszych bramkach,
+  wykonać inny ważny setup; niżej i `docs/arch146/ETAP5_RAPORT.md` §3) albo po retreningu i jawnej aktywacji lub promocji nowego modelu.
+  Są też nowe wysyłki zamykające i modyfikujące istniejące pozycje: ponowienia I0779, I0739, I0740 i zarządzanie I0745
   (`docs/arch146/ETAP5_RAPORT.md` §2.7);
 - `backend/vendor/` bez zmian;
 - kontrakty publiczne bez zmian, są tylko dodatki;
@@ -40,7 +42,7 @@ Zasady:
   * **Structure Intelligence – SpikingBrain (I0787).** Stare artefakty są INCOMPATIBLE. Retrening:
     `python -m masterquo training run --tasks structure_intelligence`.
   * **Zalecane retreningi** (nowa semantyka działa tylko w nowych modelach, stare dostają wejście jak dotąd):
-    * legacy ML – `training run --tasks ml` (cechy stref `MQ-FEAT-1.3.0`, etykiety `MQ-LABEL-1.1.0`, walidacja `MQ-VALIDATION-1.1.0`);
+    * legacy ML – `training run --tasks ml` (cechy stref `MQ-FEAT-1.3.0`, koszt etykiet `MQ-COST-1.2.0`, walidacja `MQ-VALIDATION-1.1.0`);
     * TrainHub – `trainhub train`, potem ręczny `trainhub activate`;
     * scalp ML / NSS – `training run --tasks scalp_A,ml_scalp,neural_scalp`;
     * lab – `training run --tasks lab`;
@@ -105,11 +107,14 @@ Zasady:
   - według statusu: NAPRAWIONY 424, JUŻ_NAPRAWIONY 19, DUPLIKAT 9, NIE_NAPRAWIONY 27;
   - według klasy: S1 272, S2 180, S0 22 (wdrożone wyłącznie w wariancie bezpiecznym albo wcale), bez klasy 5 (P001–P004, QFENCE).
 
-  Najważniejsze zmiany zachowania są zaostrzające albo neutralne dla zleceń, chyba że zaznaczono inaczej. Pełna lista z kluczami i
-  warunkami: `docs/arch146/ETAP5_RAPORT.md` §2.
+  Najważniejsze zmiany zachowania są zaostrzające albo neutralne dla zleceń. Wyjątki są zaznaczone niżej: efekt drugiego rzędu
+  ścieżki A, zarządzanie istniejącą pozycją, sygnały ręczne CRYPTO i nowe modele po retreningu. Pełna lista z kluczami i warunkami:
+  `docs/arch146/ETAP5_RAPORT.md` §2.
   * Ścieżka A:
     * w czasie konfliktu LONG/SHORT wybrany setup nie jest wykonywany (I0749);
-    * setup unieważniony albo po swoim oknie przestaje być wykonywalny (I0750, I0752) – to jedyna zmiana golden;
+    * setup unieważniony albo po swoim oknie przestaje być wykonywalny (I0750, I0752) – to jedyna zmiana golden. Efekt drugiego rzędu:
+      selektor może wcześniej wybrać i, po dzisiejszych bramkach, wykonać inny ważny setup (golden: 20 nowych wyborów, wybrane
+      potwierdzone sygnały 605 → 607);
     * S11/S12 handlują tylko z jawnie zapisanym przełącznikiem (I0852).
   * SH i pakiet 20 wariantów:
     * nowe wejścia są wstrzymane w oknie wydarzenia makro HIGH (I0557), przy braku listy pozycji z MT5 (I0747), po dziennej stracie
@@ -143,8 +148,10 @@ Zasady:
   * Agent i aplikacja Windows:
     * odpowiedź na pytanie użytkownika nie zdejmuje weta AI (I0866);
     * po czystym zatrzymaniu silnik nie jest automatycznie uruchamiany ponownie (I0715).
-  * Wyjątek, który może dać więcej sygnałów: wyłącznie sygnały i tickety ręczne koszyków CRYPTO (MANUAL_ONLY, bez zleceń MT5; I0765,
-    I0767, I0768).
+  * Mogą dać więcej sygnałów albo inne wejścia niż dziś:
+    * ścieżka A – wybór selektora po zwolnieniu go przez setup unieważniony albo wygasły (wyżej);
+    * sygnały i tickety ręczne koszyków CRYPTO (MANUAL_ONLY, bez zleceń MT5; I0765, I0767, I0768);
+    * nowe modele po retreningu i jawnej aktywacji albo promocji – zbiór wstrzymań może się zmienić w obie strony.
 * **Etap 4 – konsolidacja architektury bez zmiany zachowania.** 8 obszarów, 37 commitów, golden identyczny w każdym obszarze:
   * koszty: `costs/` (PMW-COSTS-1), 6 torów decyzyjnych przez jeden resolver, inwentarz `OUTSIDE_RESOLVER`;
   * cechy i schematy: `features/schemas.py`;
@@ -155,7 +162,7 @@ Zasady:
   * producenci: `quant/ids.PRODUCERS` jedynym źródłem id, pozostałe rejestry jako widoki;
   * cykl i martwy kod: cykl analysis↔strategies zerwany na importach modułowych, strażniki martwego kodu;
   * composition root: `rt.api_services` w `runtime.py`;
-  * routery API: `api/app.py` → `api/routes/` (436 handlerów, 35 modułów).
+  * routery API: `api/app.py` → `api/routes/` (431 z 436 handlerów, 35 modułów; 5 tras zostaje w `api/app.py`).
 
   Szczegóły i 49 opisanych punktów `not_done`: `docs/arch146/ETAP5_RAPORT.md` §7 oraz `docs/arch146/ETAP4_KONSOLIDACJA.md`
   (z równoległej gałęzi dokumentacji Etapu 5, commit `a07b1c4`).
@@ -180,9 +187,10 @@ Zasady:
   * 25 pozycji fali 2 NIE_NAPRAWIONYCH z dopiskiem S0 oraz 16 wdrożonych tylko w wariancie bezpiecznym.
   * Komponenty NO_SPEC (7) i NOT_IMPLEMENTED (CatBoost) – zgłoszone, nie implementowane: §6 raportu.
 * **Testy (Etap 5, szczegóły: `docs/arch146/ETAP5_RAPORT.md` §8):**
-  * pełne testy offline: 3864 testy, 0 porażek, 33 pominięte, lint OK (stan `505f75a`);
+  * pełne testy offline: 3864 testy, 0 porażek, 33 pominięte, lint OK – stan `505f75a` (po fazie 1 Etapu 4), czyli sprzed fazy 2
+    (`082575f`: composition root i routery API) i podbicia wersji (`0025646`); fazę 2 sprawdziły testy celowane i golden replay (niżej);
   * golden replay po fazie 1 i fazie 2 Etapu 4 identyczny;
-  * testy API i strażników po fazie 2: 194 OK;
+  * testy API i strażników po fazie 2 (celowane): 194 OK;
   * `routes_inventory --check`: ZGODNE (522 trasy OWNER, 513 CLIENT);
   * `doctor`: brak błędów krytycznych;
   * `quant inventory`: 126 komponentów, 126 sklasyfikowanych, brakujące 0;
@@ -192,7 +200,9 @@ Zasady:
   * `models check --smoke --live 60`, pierwszy przebieg: DZIAŁA 114, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, BŁĄD 1
     (nieaktualny smoke `analysis:montecarlo`, poprawiony w `bd0d842`); przebieg końcowy (po `33a18bc`): DZIAŁA 115,
     NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, bez BŁĘDU (`docs/arch146/etap5/models_check_smoke_live.*`, commit `eb3d217`
-    na gałęzi `claude/architektura-modele-146`).
+    na gałęzi `claude/architektura-modele-146`);
+  * jeszcze niewykonane (do uzupełnienia): pełne testy i `--legacy` na 1.46.1, `migration_check` na 1.46.1, testy z rozpakowanych paczek,
+    `verify_release`.
 
 ## 1.46.0 – Apollo23: audyt całego kodu, naprawy z testami regresji, eksportery danych
 
