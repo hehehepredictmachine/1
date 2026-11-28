@@ -38,7 +38,7 @@ nie w repozytorium.
 | `23cdfb2` | poprawki recenzji fazy 2 | – |
 
 Każdy obszar przeszedł niezależną recenzję (wynik `ok`, bez uwag blokujących i poważnych na końcu); drobne uwagi, które zostały, są przy
-obszarach i zebrane w §11.
+obszarach; najważniejsze zebrano w §11.
 
 ## 1. Koszty – `costs/` PMW-COSTS-1
 
@@ -87,7 +87,7 @@ zużywanych przez sizing SH spoza `sh/setup` (`sh/pack/engine.py:313` – spread
 (`quant/units.py:120`; wywołują go tylko testy `tests/test_quant_core.py`). Test inwentarza `test_outside_resolver_inventory_is_current`
 (`tests/test_arch146_e4_costs.py:135-153`) sprawdza, że znaczniki zadeklarowanych miejsc są w ich plikach i że 10 plików wskazanych
 w poprzedniej recenzji jest na liście (`assertLessEqual(review, …)`, `:151-153`) – nie sprawdza kompletności, więc nowy wzór kosztu w innym
-pliku przejdzie test; docstring `costs/policy.py:8-9` („`OUTSIDE_RESOLVER` lists the cost formulas that still compute their own cost”)
+pliku przejdzie test; docstring `costs/policy.py:9-10` („`OUTSIDE_RESOLVER` lists the cost formulas that still compute their own cost”)
 przypisuje inwentarzowi kompletność, której nie ma. `POLICIES['SH'].spread_policy = AS_COST` opisuje tylko producenta `sh/setup`; wpis
 `sh/replay.py` ma wspólny powód `_R_OUTCOME` (`costs/policy.py:199-202`, `:235-239`), który opisuje słownik scalp. Liczby się nie
 zmieniają – dotyczy dokładności deklaracji. Test
@@ -343,8 +343,8 @@ polami zmiennymi w czasie)” (`scratchpad/arch/e4a/api_cmp_krokA.md`): 244 tras
   `Runtime(demo=False)` uruchomiłby migracje, naprawę venv, MT5Worker; `serve` i `models check --live` już używają Runtime;
 * `OwnerLicenses` w `api/owner_routes.py:12` – plik tylko edycji OWNER; konstrukcja w `runtime.py` (plik paczki klienta) złamałaby
   mechanizm edycji (`verify_release.OWNER_ONLY`);
-* pamięci podręczne tras zostają stanem lokalnym (to nie usługi z konstruktorem): `_telemetry_cache` (`api/routes/sh.py:30`), `_ranker`
-  (`api/wf32_routes.py:331`), `_busy` (`api/export_routes.py:18`);
+* stan lokalny tras zostaje w trasach (to nie usługi z konstruktorem): pamięci podręczne `_telemetry_cache` (`api/routes/sh.py:30`) i
+  `_ranker` (`api/wf32_routes.py:331`) oraz blokada `_busy` (`api/export_routes.py:18`, jeden eksport naraz);
 * `wf32_routes.register` wołane bezpośrednio na Runtime po `create_app` współdzieli silnik wskaźników tamtej aplikacji (w produkcji
   `create_app` jest wołane raz; silnik deterministyczny);
 * zastrzeżenie dowodu: liczba 41 to wątki startowane z wątku głównego (kolejność `Thread.start` deterministyczna). Wątki startowane przez
@@ -454,7 +454,7 @@ przechodzą. To nie zmiana tras ani handlerów; poprawka należy do testu (pomij
    `lab:M42_trade_pad`.
 3. **Dokładność deklaracji (drobne uwagi recenzji):** kompletność `costs.OUTSIDE_RESOLVER` (niezadeklarowane wzory SH / ML i
    `quant/units.CostModel.price_cost_per_unit`; test sprawdza znaczniki zadeklarowanych miejsc, nie kompletność; docstring
-   `costs/policy.py:8-9` przypisuje inwentarzowi kompletność – §1) i powód wpisu `sh/replay.py`; G7 i
+   `costs/policy.py:9-10` przypisuje inwentarzowi kompletność – §1) i powód wpisu `sh/replay.py`; G7 i
    `PMW-EVAL-CONTRACT-1` w rejestrze cech, `sdformer_runtime` poza skanem; filtr instrumentu i docstring `_read_jsonl` w widoku ledgerów
    (urwany znak UTF-8 – właściciel asge pomija tylko błąd JSON – §2); nazwy usługi blokad dla wskaźników lab / mm / MC i docstringi
    `locks.py:5-7` (wskaźniki lab / mm / MC jako mechanizm usługi) i `locks.py:27-30` (lista „inventory is complete” bez 12_ / 17_ `.bat`,
