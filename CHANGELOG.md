@@ -7,7 +7,7 @@ Data: 2026-11-28. Gałąź: `claude/architektura-modele-146`.
 Dokumentacja:
 - raport końcowy: **`docs/arch146/ETAP5_RAPORT.md`**;
 - opis etapów w `docs/arch146/`: ETAP0 (stan wyjściowy), ETAP1 (diagnoza 140 pozycji), ETAP2 (projekt i decyzje D1–D23), ETAP3 (tabela
-  modeli), ETAP4_KONSOLIDACJA (z równoległej gałęzi dokumentacji Etapu 5, commit `a07b1c4`), ETAP5_RAPORT.
+  modeli), ETAP4_KONSOLIDACJA (z równoległej gałęzi dokumentacji Etapu 5, commit `a07b1c4`, scalonej w `4c0dcb1`), ETAP5_RAPORT.
 
 Zasady:
 - LIVE, Execution Lock i `start_mode` nietknięte: tryb wykonania, `start_mode` i `live_autobind` bez zmian;
@@ -32,9 +32,12 @@ Zasady:
       grupę, zwykle tygodnie.
     * Do tego czasu właściciel wybiera: zostawić wstrzymanie albo przejść na SHADOW
       (`python -m masterquo quant mode SHADOW --instrument XAUUSD`).
-    * Przy używanej paczce TrainHub TH_RF najpierw retrening TH_RF (`trainhub train … --models TH_RF`, niżej) i jego aktywacja,
-      dopiero potem zbieranie wierszy i `quant train` (I0667: kolumna TH_RF jest cechą MetaModelu).
-    * Potem kolejno:
+    * Najpierw, zaraz po aktualizacji i przed `quant train`: retreningi i aktywacja producentów, których wyniki są cechami MetaModelu
+      (polecenia niżej, „Zalecane retreningi”): TrainHub – każda używana paczka TH_* (I0050; w tym TH_RF, I0667), scalp A
+      (I0045/I0738; runner sam aktywuje zwalidowany run) i lab (I0855; runner sam aktywuje). Wiersze FEAT-4 zapisane przed aktywacją
+      nowych paczek mają w kolumnach `fc:*` wyniki starych paczek i trafią do treningu – ledger nie odfiltrowuje ich po czasie
+      aktywacji producenta.
+    * Potem odczekać, aż w `training_evidence.groups[].missing` (`quant status`) będzie 0, i kolejno:
       1. `python -m masterquo quant train --instrument XAUUSD`;
       2. `python -m masterquo quant activate --instrument XAUUSD --task <G…> --version <V>`;
       3. `python -m masterquo quant rollback --instrument XAUUSD --task <stary task_hash>`, powtarzać, aż klucz zniknie z `active`;
@@ -50,11 +53,13 @@ Zasady:
     * Potem ręczny wybór nowego kandydata BAR_EVENT_V1 jako SHADOW:
       `python -m masterquo structure-intelligence select --asset XAUUSD --candidate-id <ID>` (ID z wyniku treningu albo
       `structure-intelligence report --asset XAUUSD --run <RUN>`). Bez tego SI dalej abstynuje.
-  * **Zalecane retreningi** (nowa semantyka działa tylko w nowych modelach, stare dostają wejście jak dotąd):
+  * **Zalecane retreningi** (nowa semantyka działa tylko w nowych modelach, stare dostają wejście jak dotąd; TrainHub, scalp A i lab
+    zasilają Quant, więc zaraz po aktualizacji, przed `quant train` – wyżej):
     * legacy ML – `python -m masterquo training run --tasks ml` (cechy stref `MQ-FEAT-1.3.0`, koszt etykiet `MQ-COST-1.2.0`, walidacja
       `MQ-VALIDATION-1.1.0`);
-    * TrainHub – `python -m masterquo trainhub train --instrument XAUUSD` trenuje tylko domyślne TH_BASELINE, TH_LOGREG i TH_HGB;
-      TH_RF (I0667) wymaga `--models TH_RF` (lista po przecinku) albo `--profile research` / `--profile full`. Potem
+    * TrainHub – każda używana paczka TH_* (I0050). `python -m masterquo trainhub train --instrument XAUUSD` trenuje tylko domyślne
+      TH_BASELINE, TH_LOGREG i TH_HGB; TH_RF (I0667) wymaga `--models TH_RF` (lista po przecinku) albo `--profile research` /
+      `--profile full` (`--profile smoke` też obejmuje TH_RF, ale to test techniczny). Potem
       `python -m masterquo trainhub list --instrument XAUUSD` (klucz i wersja, np. `TH_RF_M5_H6`) i ręcznie
       `python -m masterquo trainhub activate --instrument XAUUSD --model-key <KEY> --version <V>`;
     * scalp ML / NSS – `python -m masterquo training run --tasks scalp_A,ml_scalp,neural_scalp`. Runner sam aktywuje tylko zwalidowany
@@ -64,8 +69,11 @@ Zasady:
     * lab – `python -m masterquo training run --tasks lab`;
     * NLP_SENTIMENT – `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`, potem
       `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`. Rolę ASSIST dostanie tylko artefakt
-      z korpusu, którego każdy wiersz zaimportowano z `families import-corpus --file <plik> --data-kind REAL_USER_DATA`; wiersze
-      zaimportowane przed 1.46.1 liczą się jako UNKNOWN_SOURCE.
+      APPROVED z korpusu, którego każdy wiersz ma oznaczenie REAL; wiersze zaimportowane przed 1.46.1 liczą się jako UNKNOWN_SOURCE, a
+      `import-corpus` tylko dopisuje. Kroki do ASSIST: przenieść (nie usuwać) istniejący `<dane>/model_families/_corpus/nlp_corpus.jsonl`;
+      `families import-corpus --file <plik> --data-kind REAL_USER_DATA`; `families train …`; przy roli ASSIST najpierw
+      `families use … --use SHADOW`; `families activate … --run <R>`; na końcu
+      `python -m masterquo families use --instrument XAUUSD --family NLP_SENTIMENT --use ASSIST` (raport §2.0 pkt 4).
 * **`python -m masterquo models check [--smoke] [--live S]`** + `43_MODELE_KONTROLA.bat` – jedna kontrola zdrowia wszystkich modeli z rejestru
   kanonicznego: rejestr i jego deklaracja stanu, środowisko modelu, import, smoke (trening → artefakt → predykcja → kontrakt na danych
   SYNTHETIC_TEST, w folderze tymczasowym), ścieżka na żywo (Runtime demo na symulatorze, tryb PAPER/SIGNALS sprawdzany). Brak środowiska /
@@ -193,8 +201,7 @@ Zasady:
   * composition root: `rt.api_services` w `runtime.py`;
   * routery API: `api/app.py` → `api/routes/` (431 z 436 handlerów, 35 modułów; 5 tras zostaje w `api/app.py`).
 
-  Szczegóły i 49 opisanych punktów `not_done`: `docs/arch146/ETAP5_RAPORT.md` §7 oraz `docs/arch146/ETAP4_KONSOLIDACJA.md`
-  (z równoległej gałęzi dokumentacji Etapu 5, commit `a07b1c4`).
+  Szczegóły i 49 opisanych punktów `not_done`: `docs/arch146/ETAP5_RAPORT.md` §7 oraz `docs/arch146/ETAP4_KONSOLIDACJA.md`.
 * **Zmiana golden ścieżki A** – jedyna w przebudowie; pozostawiona, bo jest bezpieczniejsza.
   * Przyczyna: I0750 (`c84df03`) i I0752 (`749b636`) – setupy unieważnione i wygasłe przestają zajmować wybór selektora; w małym
     stopniu także I0749 (`c087f25`, +1 / −1 wyborów).
@@ -220,23 +227,33 @@ Zasady:
     ASSIST i w Quant), I0835 (ASSIST TSFM bez walidacji walk-forward), I0806 (optymalizator wag kompozytu badawczego na wierszach
     legacy), I0357 (cecha Quant GPR dalej strojona na każdej świecy).
   * Komponenty NO_SPEC (7) i NOT_IMPLEMENTED (CatBoost) – zgłoszone, nie implementowane: §6 raportu.
-* **Testy (Etap 5, szczegóły: `docs/arch146/ETAP5_RAPORT.md` §8):**
-  * pełne testy offline: 3864 testy, 0 porażek, 33 pominięte, lint OK – stan `505f75a` (po fazie 1 Etapu 4), czyli sprzed fazy 2
-    (`082575f`: composition root i routery API) i podbicia wersji (`0025646`); fazę 2 sprawdziły testy celowane i golden replay (niżej);
-  * golden replay po fazie 1 i fazie 2 Etapu 4 identyczny;
-  * testy API i strażników po fazie 2 (celowane): 194 OK;
-  * `routes_inventory --check`: ZGODNE (522 trasy OWNER, 513 CLIENT);
-  * `doctor`: brak błędów krytycznych;
-  * `quant inventory`: 126 komponentów, 126 sklasyfikowanych, brakujące 0;
-  * `migration_check`: 13/13 PASS (przed podbiciem wersji);
-  * `check_requirements_win`, `go vet` / `go test`, `tsc` i `vite build`: OK;
-  * `integration_matrix`: 28/37 (macierz archiwalna UI 1.33);
-  * `models check --smoke --live 60`, pierwszy przebieg: DZIAŁA 114, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, BŁĄD 1
-    (nieaktualny smoke `analysis:montecarlo`, poprawiony w `bd0d842`); przebieg końcowy (po `33a18bc`): DZIAŁA 115,
-    NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, bez BŁĘDU (`docs/arch146/etap5/models_check_smoke_live.*`, commit `eb3d217`
-    na gałęzi `claude/architektura-modele-146`);
-  * pełne testy i `--legacy` na 1.46.1, `migration_check` na 1.46.1, testy z rozpakowanych paczek, `verify_release`: wyników nie ma
-    jeszcze w zestawieniu kontroli Etapu 5 (do uzupełnienia razem z §8 raportu).
+* **Testy (Etap 5; wszystkie wiersze z porażkami przed poprawką i ich przyczynami: `docs/arch146/ETAP5_RAPORT.md` §8):**
+  * pełne testy i `--legacy` na 1.46.1 (`eb3d217`): 3896 testów, 1 porażka (skrót OpenAPI z numerem wersji w migawce bazy; test
+    poprawiony w `af2d3db`) i 1 błąd (kolizja portu 8781 z równoległym przebiegiem; po poprawce oba moduły 23/23 OK osobno), lint OK;
+    legacy: OPERATIONAL 85/85, MACRO_GUARD 287/287, M04N 96/96, OFFLINE 47/48 (`BRIDGE_TESTS.py::test_40` importuje `tkinter`, jak w
+    Etapie 0);
+  * repozytorium po poprawkach testów paczek (`8b88291`): 3900 testów, 0 porażek, 33 pominięte, lint OK; po `372a72c` celowane
+    moduły: 58 testów OK;
+  * rozpakowana paczka OWNER (po `6c6409e`, `8b88291`): 3900 testów, 0 porażek, 0 błędów, 60 pominiętych; przed poprawką 3 porażki +
+    4 błędy (pliki tylko z repozytorium);
+  * rozpakowana paczka KLIENTA (po `8b88291`): 3862 testy, 0 porażek, 0 błędów, 119 pominiętych; przed poprawką 27 porażek + 34 błędy
+    (edycja klienta bez licencji, brak plików OWNER_ONLY i plików repozytorium, 1 prawdziwy błąd testu – wątki po nieudanym `setUp`);
+    poprawki tylko w `tests/`;
+  * wcześniej: `505f75a` (po fazie 1 Etapu 4) 3864 testy, 0 porażek, 33 pominięte; testy API i strażników po fazie 2: 194 OK; golden
+    replay po fazie 1 i fazie 2 Etapu 4 identyczny;
+  * `routes_inventory --check`: ZGODNE (522 trasy OWNER, 513 CLIENT); `doctor`: brak błędów krytycznych; `quant inventory`: 126
+    komponentów, 126 sklasyfikowanych, brakujące 0;
+  * `migration_check` 1.46.0 → 1.46.1: 13/13 PASS (migracje bazy 27 → 29, powrót do 1.46.0 działa);
+  * `check_requirements_win`, `go vet` / `go test`, `tsc` i `vite build`: OK; `integration_matrix`: 28/37 (macierz archiwalna UI 1.33);
+  * `models check --smoke --live 60`, przebieg końcowy (`eb3d217`): DZIAŁA 115, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1,
+    BŁĄD 0 (`docs/arch146/etap5/models_check_smoke_live.*`); wcześniejsze przebiegi wykryły 2 błędy samego narzędzia smoke:
+    `analysis:montecarlo` (`bd0d842`) i `lab:TREE` (`33a18bc`).
+* **Paczki 1.46.1** (z `372a72c`; każda „weryfikacja OK”, `verify_release --all` OK dla wszystkich 4):
+  `Apollo23_1_46_1.zip` (SHA256 `aa3cf6849915635a4d41aff0ba8c83df7f4f658fd2f43774eaf70802cef8ab1f`),
+  `Apollo23_KLIENT_1_46_1.zip` (`c2e78c6590117214dccae7863cb74f0a68655d37e239d135b3054a8bde75f5fe`),
+  `Apollo23_DESKTOP_1_46_1.zip` (`de1764ec4ca2831c3ddf12662021d6f6e4521b9d21f288aeeac2d4d20e3c4649`),
+  `Apollo23_DESKTOP_KLIENT_1_46_1.zip` (`2e6c290d7dc1d2bb6203468e9fecc9db12b0e01cf7415d2558b060efeb642f5b`); liczby plików i rozmiary:
+  raport §8.
 
 ## 1.46.0 – Apollo23: audyt całego kodu, naprawy z testami regresji, eksportery danych
 

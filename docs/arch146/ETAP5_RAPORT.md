@@ -20,8 +20,8 @@ Gałąź `claude/architektura-modele-146`, wersja **1.46.1**, stan na 2026-11-28
 
 Szczegóły etapów:
 `ETAP0_STAN_WYJSCIOWY.md`, `ETAP1_DIAGNOZA.md`, `ETAP2_PROJEKT.md` (§7: decyzje D1–D23), `ETAP3_MODELE.md`, `ETAP4_KONSOLIDACJA.md`.
-`ETAP4_KONSOLIDACJA.md` pochodzi z równoległej gałęzi dokumentacji Etapu 5 (commit `a07b1c4`, gałąź `worktree-wf_78f9f0ed-d86-1`).
-W tej gałęzi jeszcze go nie ma; pojawi się po scaleniu tamtej gałęzi.
+`ETAP4_KONSOLIDACJA.md` powstał w równoległej gałęzi dokumentacji Etapu 5 (commit `a07b1c4`) i jest w tej gałęzi od scalenia
+`4c0dcb1`.
 
 Klasy bezpieczeństwa z triażu:
 - **S0** – nie wdrażać, tylko raport: LIVE, nowe wejście albo zdjęcie blokady, usuwanie danych, `backend/vendor/`, kontrakt publiczny
@@ -42,8 +42,8 @@ Klasy bezpieczeństwa z triażu:
 | Triaż | 869 zgłoszeń: INV 545, AUDYT 161, ETAP1 140, ETAP2 23. Statusy: **OPEN 516**, DUPLICATE 168, NOT_A_BUG 140, ALREADY_FIXED 45. OPEN według klasy końcowej: **S1 276, S2 191, S0 49**. Przed werdyktem sceptyka było S1 279, S2 205, S0 32. Sceptyk ocenił 112 pozycji, a 17 podniósł do S0 (14 z S2, 3 z S1). |
 | Fala 1 | Decyzje D1–D23. **16 wdrożonych**: D1 tylko opisowo, D4 tylko wariant zaostrzający, D11 opisowo, D14 wariant (c), pozostałe (D5–D10, D12, D17, D18, D20, D21, D23) w wariancie (b). **2 wycofane jako S0**: D13 (commit `5c679ab`) i D22 (`772450a`; w triażu S2, klasę S0 nadał przegląd przy scaleniu fali 1). **5 bez zmian w kodzie**: D2 i D3 (S0, do decyzji), D15 (środowisko), D16 (z założenia bez zmian), D19 (informacja). |
 | Fala 2 | 31 grup, **479 pozycji**: 474 pozycje OPEN z triażu oraz P001–P004 i QFENCE dodane w trakcie fali. Fala 2a: 14 grup, 186 pozycji. Fala 2b (obszar chroniony i pliki fali 1): 17 grup, 293 pozycje. |
-| Etap 4 | 8 obszarów konsolidacji (faza 1: koszty, cechy i ledgery, trening, producenci, cykl i martwy kod, DQ; faza 2: composition root, routery API): 37 commitów w obszarach, do tego 2 poprawki recenzji po scaleniu spoza obszarów (`505f75a`, `23cdfb2`, obie zmieniają kod) i 7 scaleń – razem 46 commitów „Etap 4” w `git log`. Golden identyczny w każdym obszarze. 49 punktów `not_done` opisanych z powodem (§7). |
-| 5 | Kontrole końcowe (§8), dokumentacja, ten raport, CHANGELOG 1.46.1. |
+| Etap 4 | 8 obszarów konsolidacji (faza 1: koszty, cechy i ledgery, trening, producenci, cykl i martwy kod, DQ; faza 2: composition root, routery API): 37 commitów w obszarach, do tego 2 poprawki recenzji po scaleniu spoza obszarów (`505f75a`, `23cdfb2`, obie zmieniają kod), 7 scaleń i poprawka testu podziału API po podbiciu wersji (`af2d3db`, tylko testy, wykonana w Etapie 5) – razem 47 commitów „Etap 4” w `git log`. Golden identyczny w każdym obszarze. 49 punktów `not_done` opisanych z powodem (§7). |
+| 5 | Kontrole końcowe (§8), poprawki testów (`af2d3db` – skrót OpenAPI po podbiciu wersji; `6c6409e`, `8b88291`, `372a72c` – testy w rozpakowanych paczkach; wszystkie tylko `tests/`), 4 paczki wydania 1.46.1 (§8), dokumentacja, ten raport, CHANGELOG 1.46.1. |
 
 **Fala 2 według statusu i klasy (final_safety)**
 
@@ -115,14 +115,27 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
      - `GET /api/v1/quant/status`: `metamodel.revalidation_required` (QFENCE; `revalidation_required` na najwyższym poziomie to tylko
        znacznik prawda/fałsz), `metamodel.retrain_required` (D21) i `training_evidence`.
    - **Nowy model.** Trenuje się tylko na wierszach bieżącej wersji cech `PMW-QUANT-FEAT-4` (`features.CURRENT`). Każda grupa zadania
-     potrzebuje co najmniej DEV 300 + CAL 100 + TEST 100 dojrzałych, oznaczonych wierszy (`training_evidence.missing`). Do tego czasu
-     `quant train` odpowiada `INSUFFICIENT_EVIDENCE`, co według kodu trwa zwykle tygodnie.
+     potrzebuje co najmniej DEV 300 + CAL 100 + TEST 100 dojrzałych, oznaczonych wierszy (brak: `training_evidence.groups[].missing`).
+     Do tego czasu `quant train` odpowiada `INSUFFICIENT_EVIDENCE`, co według kodu trwa zwykle tygodnie.
    - **Decyzja właściciela na ten czas:**
      - zostawić ASSIST, czyli wstrzymanie wszystkich nowych wejść SH/ACTIVE;
      - albo przejść na SHADOW: `python -m masterquo quant mode SHADOW --instrument XAUUSD`. To zdejmuje wstrzymania Quant.
-   - **Wyjście z QFENCE po zebraniu wierszy** (szczegóły: `docs/quant/ROLLBACK.md`). Przy używanej paczce TrainHub TH_RF najpierw
-     retrening TH_RF (`trainhub train … --models TH_RF`, bez tej opcji TH_RF się nie trenuje) i jego aktywacja (pkt 4, I0667), dopiero
-     potem zbieranie wierszy FEAT-4 i trening:
+   - **Najpierw, zaraz po aktualizacji i przed `quant train`: retreningi producentów zasilających Quant** (polecenia: pkt 4). Wyniki
+     producentów są kolumnami MetaModelu: `quant/features.py` buduje `fc:<id>:<zadanie>:<TF>:edge` z każdego rekordu READY typu
+     CLASS_PROBABILITIES oraz `:score` / `:score_x_side` z typu SCORE. Dotyczy to:
+     - TrainHub – każdej używanej paczki TH_* (I0050: nowe etykiety; TH_BASELINE nie jest cechą Quant, I0642), w tym TH_RF (I0667).
+       Samo `trainhub train` trenuje TH_BASELINE, TH_LOGREG i TH_HGB. TH_RF trenuje się tylko z `--models TH_RF` albo z profilem,
+       który go obejmuje: `--profile research` / `--profile full` (obejmuje go też `--profile smoke`, ale to test techniczny: 1 punkt
+       siatki, 2 foldy). `trainhub train` nigdy nie aktywuje, więc potem ręcznie `trainhub activate`;
+     - scalp A (I0045, I0738) – `training run --tasks scalp_A` sam aktywuje run zwalidowany;
+     - lab (I0855) – `training run --tasks lab` sam aktywuje nowe modele lab.
+
+     Wiersze FEAT-4 zapisane przed aktywacją nowych paczek mają w kolumnach `fc:*` wyniki starych paczek i trafią do treningu. Ledger
+     zapisuje wiersz przy każdym trybie innym niż OFF (`quant/service.py`), a `quant train` (`train_from_ledger`) wybiera wiersze tylko
+     po grupie zadania, wersji cech i rodzaju danych, nie po czasie aktywacji producenta. Retreningi uruchomione dopiero po
+     `quant train` zmieniłyby na żywo wejście świeżo wytrenowanego MetaModelu (runner sam aktywuje scalp A i lab).
+   - **Wyjście z QFENCE** (szczegóły: `docs/quant/ROLLBACK.md`). Po aktywacji nowych paczek producentów odczekać, aż w
+     `training_evidence.groups[].missing` (`quant status`) będzie 0, potem:
      1. `python -m masterquo quant train --instrument XAUUSD`;
      2. `python -m masterquo quant list --instrument XAUUSD`;
      3. `python -m masterquo quant activate --instrument XAUUSD --task <G…> --version <V>` – najpierw aktywacja nowego modelu;
@@ -165,13 +178,14 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
        (`trainhub/pipeline.py`, `DEFAULTS["models"]`), więc nie daje nowej paczki TH_RF.
      - TH_RF: `python -m masterquo trainhub train --instrument XAUUSD --models TH_RF` (lista po przecinku, np.
        `--models TH_LOGREG,TH_HGB,TH_RF`) albo `--profile research` / `--profile full`. Oba profile obejmują TH_RF i pozostałe modele
-       tabelaryczne, z budżetem czasu 1 h / 6 h.
+       tabelaryczne, z budżetem czasu 1 h / 6 h. `--profile smoke` też obejmuje TH_RF, ale to test techniczny (1 punkt siatki,
+       2 foldy, `trainhub/pipeline.py`, `PROFILES`).
      - `trainhub train` nigdy nie aktywuje. Klucz i wersję paczki podaje `python -m masterquo trainhub list --instrument XAUUSD`
        (`model_key` = `<model>_<base_tf>_H<horyzont>`, przy ustawieniach domyślnych `TH_RF_M5_H6`). Potem ręcznie, dla każdej używanej
        paczki: `python -m masterquo trainhub activate --instrument XAUUSD --model-key <KEY> --version <V>`.
-     - Kolejność przy używanej paczce TH_RF: najpierw `trainhub train … --models TH_RF` i `trainhub activate` paczki TH_RF, potem
-       zbieranie wierszy FEAT-4 i `quant train` (pkt 1). Kolumna `fc:trainhub:TH_RF:*:edge` jest cechą MetaModelu Quant, więc MetaModel
-       wytrenowany przy starej paczce RF dostałby po jej wymianie na żywo inny rozkład tej kolumny (I0667).
+     - Kolejność: `trainhub train` i `trainhub activate` każdej używanej paczki TH_* zaraz po aktualizacji, przed `quant train`
+       (pkt 1). Kolumny `fc:trainhub:<TH_*>:*:edge` są cechami MetaModelu Quant, więc MetaModel wytrenowany przy starych paczkach
+       dostałby po ich wymianie na żywo inny rozkład tych kolumn (I0050; przy TH_RF także I0667).
    - **Scalp ML / NSS / scalp A–C** – próbki bez znanej prowizji wykluczone (I0045), koszt przez `tick_value` (I0738), prowizja z eksportu
      w `17_TRENING_SCALP_ML.bat` (I0110). Polecenie: `python -m masterquo training run --tasks scalp_A,ml_scalp,neural_scalp`.
      - Runner sam aktywuje tylko scalp A (z nim B, gdy run zapisał model setupu) i tylko run zwalidowany (jakość ZWALIDOWANY_SHADOW
@@ -180,22 +194,35 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
        `python -m masterquo ml-scalp select --asset XAUUSD --side BUY|SELL --run <RUN> --role OBSERVE|SHADOW_GATE` oraz
        `python -m masterquo neural-scalp select --asset XAUUSD --run <RUN> --role OBSERVE|SHADOW_GATE`. Bez tego w użyciu zostają
        dotychczasowe modele.
-   - **Lab** – nowa wersja protokołu sekwencji bez zer w miejscu NaN (I0855): `python -m masterquo training run --tasks lab`.
+     - Scalp A zasila Quant (`fc:scalp:A_direction:*:edge`), więc `--tasks scalp_A` zaraz po aktualizacji, przed `quant train` (pkt 1).
+   - **Lab** – nowa wersja protokołu sekwencji bez zer w miejscu NaN (I0855): `python -m masterquo training run --tasks lab`. Runner sam
+     aktywuje nowe modele lab, a ich `raw_score` jest wejściem Quant (`lab:<RODZINA>`), więc zaraz po aktualizacji, przed
+     `quant train` (pkt 1).
    - **NLP_SENTIMENT** – `data_kind` z pochodzenia korpusu (I0470):
      `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`, potem
      `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`.
      - Wiersze zaimportowane przed 1.46.1 (także w 1.46.0) nie mają znacznika pochodzenia i liczą się jako UNKNOWN_SOURCE, a pochodzenie
        korpusu jest REAL tylko wtedy, gdy REAL są wszystkie wiersze. Retrening na dotychczasowym korpusie daje więc artefakt
        UNKNOWN_SOURCE (SYNTHETIC_TEST, gdy korpus ma wiersz syntetyczny), który nie dostaje roli ASSIST.
-     - `import-corpus` tylko dopisuje i pomija teksty, które już są w korpusie, więc ponowny import nie zmienia oznaczenia starych
-       wierszy. Do roli ASSIST potrzebny jest korpus, w którym każdy wiersz zaimportowano przez
-       `python -m masterquo families import-corpus --file <plik> --data-kind REAL_USER_DATA`.
-     - Przy roli ASSIST `families activate` odmawia artefaktowi, który nie przechodzi bramki (`ASSIST_GATE`). Wtedy najpierw
-       `python -m masterquo families use --instrument XAUUSD --family NLP_SENTIMENT --use SHADOW`, potem activate.
+     - `import-corpus` tylko dopisuje i pomija teksty, które już są w korpusie (skrót tekstu), więc ponowny import nie zmienia
+       oznaczenia starych wierszy. CLI nie ma polecenia do zmiany oznaczenia ani do wyczyszczenia korpusu (`families/cli.py`:
+       list, train, train-all, activate, use, rollback, import-corpus).
+     - Kroki do roli ASSIST (korpus w całości REAL; bramka `ASSIST_GATE`: artefakt APPROVED na danych REAL):
+       1. przy istniejącym korpusie przenieść (nie usuwać) plik `<dane>/model_families/_corpus/nlp_corpus.jsonl` w inne miejsce
+          (przy ustawionym `PMW_FAMILIES_DIR`: `$PMW_FAMILIES_DIR/_corpus/nlp_corpus.jsonl`; `families/nlp.py`, `corpus_path`);
+          korpus służy tylko do treningu, a prognoza na żywo czyta nagłówki z `news/`;
+       2. `python -m masterquo families import-corpus --file <plik> --data-kind REAL_USER_DATA`;
+       3. `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`;
+       4. jeśli rola jest już ASSIST: `python -m masterquo families use --instrument XAUUSD --family NLP_SENTIMENT --use SHADOW`
+          (przy roli ASSIST `activate` odmawia artefaktowi, który nie przechodzi bramki – `ASSIST_GATE`);
+       5. `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>` (nowy artefakt zaczyna w roli
+          SHADOW, gdy rola była OFF; `activate` nie nadaje roli ASSIST);
+       6. `python -m masterquo families use --instrument XAUUSD --family NLP_SENTIMENT --use ASSIST` – odmowa, gdy aktywny artefakt
+          nie jest APPROVED na danych REAL.
    - **MetaModel Quant** (krok 1) obejmuje też nowe kolumny badawcze `rm:*` (I0803–I0806, I0858), klucz treningu per grupa META-2
-     (I0528) i brak kolumny `fc:trainhub:TH_BASELINE` (I0642). Przy używanym TH_RF trenować go dopiero po aktywacji nowej paczki
-     TrainHub (wyżej). Retrening nie zmienia cechy `fc:mm:gpr_logret`: Quant czyta dalej prognozę GPR strojoną na każdej świecy, a
-     procedura I0357 (strojenie co 24 świece) działa tylko jako tor SHADOW z `used_by_quant=false` (§4.5).
+     (I0528) i brak kolumny `fc:trainhub:TH_BASELINE` (I0642). Trenować go dopiero po aktywacji nowych paczek producentów zasilających
+     Quant – TrainHub, scalp A, lab (pkt 1). Retrening nie zmienia cechy `fc:mm:gpr_logret`: Quant czyta dalej prognozę GPR strojoną
+     na każdej świecy, a procedura I0357 (strojenie co 24 świece) działa tylko jako tor SHADOW z `used_by_quant=false` (§4.5).
 
 ### 2.1 Ścieżka A (S01–S12), selektor i tracker
 
@@ -304,7 +331,8 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   nie ma w ich `feature_names`). **Neutralne** dla dzisiejszych decyzji; nowy MetaModel po treningu i jawnej aktywacji może z nich
   korzystać.
 - **Wejścia badawcze (I0803, I0804, I0805, I0806, I0858)** – nowe kolumny `rm:*` z poprawną maską braków i świeżością. Istniejące
-  artefakty dostają identyczne wejścia. Zmiana działa tylko w nowych modelach po retreningu. **Neutralne** do retreningu.
+  artefakty dostają identyczne wejścia. Zmiana działa tylko w nowych modelach po retreningu. **Neutralne** do retreningu (reszta
+  I0806 – optymalizator wag dalej na wierszach legacy – S0, §4.5).
 
 ### 2.4 Modele i trening
 
@@ -680,7 +708,7 @@ Ten sam skrypt daje 29 pozycji NAPRAWIONYCH spoza klasy S0 z dopiskiem „S0” 
 
 | Klucz | Klasa | Sprawa | Powód |
 |---|---|---|---|
-| I0086 | S1 | `api/app.py` to monolit (`create_app` ok. 4000 linii – 4027 w `c4fff77`, bazie podziału; 436 tras) | Fala 2 nie mogła tego zrobić: 7 innych grup edytowało równolegle `api/app.py`. **Zrobione w Etapie 4 (krok B):** 431 z 436 handlerów → `api/routes/` (35 modułów, 47 funkcji `register…`); w `api/app.py` zostało 5 (`/`, `/assets`, `/static`, `/api/v1/health`, `/api/v1/session`). W kroku B, czyli przed podbiciem wersji `0025646`, tabele tras (OWNER 522, CLIENT 513) i OpenAPI były identyczne z bazą. Hash OpenAPI zależy od wersji aplikacji (`FastAPI(..., version=APP_VERSION)` w `api/app.py`), więc w 1.46.1 różni się od bazy. Odpowiedzi 285 tras GET (jednorazowa sonda, w tym 42 z parametrami ścieżki; `/api/v1/zones/map` pominięta) identyczne poza polami zależnymi od czasu. Wyjątek: `/api/v1/zones/profiles` dała TIMEOUT 30 s po obu stronach, więc jej treści nie porównano. Metod zapisujących (POST/PUT/DELETE) nie porównywano, a stały test podziału sprawdza tylko GET bez parametrów. |
+| I0086 | S1 | `api/app.py` to monolit (`create_app` ok. 4000 linii – 4027 w `c4fff77`, bazie podziału; 436 tras) | Fala 2 nie mogła tego zrobić: 7 innych grup edytowało równolegle `api/app.py`. **Zrobione w Etapie 4 (krok B):** 431 z 436 handlerów → `api/routes/` (35 modułów, 47 funkcji `register…`); w `api/app.py` zostało 5 (`/`, `/assets`, `/static`, `/api/v1/health`, `/api/v1/session`). W kroku B, czyli przed podbiciem wersji `0025646`, tabele tras (OWNER 522, CLIENT 513) i OpenAPI były identyczne z bazą. Hash OpenAPI zależy od wersji aplikacji (`FastAPI(..., version=APP_VERSION)` w `api/app.py`), więc w 1.46.1 różni się od bazy; od `af2d3db` stały test podziału porównuje skrót OpenAPI bez `info.version` i osobno sprawdza `info.version` = `APP_VERSION` (§8). Odpowiedzi 285 tras GET (jednorazowa sonda, w tym 42 z parametrami ścieżki; `/api/v1/zones/map` pominięta) identyczne poza polami zależnymi od czasu. Wyjątek: `/api/v1/zones/profiles` dała TIMEOUT 30 s po obu stronach, więc jej treści nie porównano. Metod zapisujących (POST/PUT/DELETE) nie porównywano, a stały test podziału sprawdza tylko GET bez parametrów. |
 | I0119 | S1 | Specyfikacja XAUUSD (point/tick 0.01, kontrakt 100) zaszyta jako fallback (zgłoszenie: 25 miejsc). Wyrażenie testu zapadkowego `3977bfb` znajduje 26 literalnych fallbacków w 19 plikach w chwili tego commitu (2026-11-24, w trakcie fali 2). Na końcu fali 2 (`cf5d941`) i w 1.46.1 to samo wyrażenie znajduje 21 w 16 plikach: 5 usunęły I0681/I0687 (`ab090df`, Monte Carlo: 3), I0476 (`c68f3b1`, `quant/adapters.py`) i I0025 (`93cf871`, `scalp/service.py`). Lista `KNOWN` w teście (26 w 19 plikach) działa jako górny limit | Migracja do jednego `symbol_spec` musi być bit w bit z golden A/SH i dotyka ścieżek TP/BE realnych pozycji. Jest tylko test zapadkowy, który pilnuje, żeby liczba fallbacków nie rosła (`3977bfb`). Pozycja zostaje otwarta. |
 
 Poza triażem i falą 2 zostaje jeden znany błąd z bazy, opisany w decision_impact I0752 (tam: „zgłoszony jako osobne zadanie”); w tej
@@ -711,8 +739,8 @@ z fali 2: I0220 (mapowanie pozycji RL_PPO) i I0338 (trening rankera dt-ranker).
 
 ## 7. Etap 4 – obszary
 
-Szczegóły: `docs/arch146/ETAP4_KONSOLIDACJA.md` (z równoległej gałęzi dokumentacji Etapu 5, commit `a07b1c4`; w tej gałęzi pojawi
-się po jej scaleniu). Golden w każdym obszarze jest identyczny względem `final_wave_cf5d941`
+Szczegóły: `docs/arch146/ETAP4_KONSOLIDACJA.md` (z równoległej gałęzi dokumentacji Etapu 5, commit `a07b1c4`, scalonej w
+`4c0dcb1`). Golden w każdym obszarze jest identyczny względem `final_wave_cf5d941`
 (`replay_A_strategies`, `replay_B_pack_summary`, `replay_B_pack_report`).
 
 Kolumny „Wpisy `moved`” i „Wpisy `not_done`” to liczby wpisów w wynikach obszaru. Kilka wpisów `moved` to uwagi typu „bez zmian, już
@@ -730,35 +758,52 @@ w Runtime”, a nie przeniesienia.
 | Routery API | 6 | 8 | 3 | `api/app.py` → `api/routes/<domena>.py` (431 z 436 handlerów, 35 modułów, 47 funkcji `register…`; 5 tras zostaje w `api/app.py`), `api/schemas.py`, re-eksport nazw z `masterquo.api.app` | ścieżka pliku `lab:M42_trade_pad` w `quant/ids.EXTRA_PRODUCERS` wskazuje jeszcze `api/app.py`; stały test podziału sprawdza tylko GET bez parametrów |
 | **Razem** | **37** | **67** | **49** | | |
 
-Kolumna „Commity” liczy commity z list `commits` obszarów. W `git log` jest 46 commitów „Etap 4” (bez `0dabc99` z fali 2b): 37 z
-obszarów, 7 scaleń (`bf19cad`, `282266f`, `949f00c`, `666d146`, `72ea1d7`, `280b6f1`, `082575f`) i 2 poprawki recenzji po scaleniu
-spoza obszarów, obie zmieniające kod:
+Kolumna „Commity” liczy commity z list `commits` obszarów. W `git log` jest 47 commitów „Etap 4” (bez `0dabc99` z fali 2b): 37 z
+obszarów, 7 scaleń (`bf19cad`, `282266f`, `949f00c`, `666d146`, `72ea1d7`, `280b6f1`, `082575f`), 2 poprawki recenzji po scaleniu
+spoza obszarów, obie zmieniające kod, i 1 poprawka testu z Etapu 5:
 - `505f75a` – kategoria RULE tylko z rolami (`modelhub/catalog.py`), strażnik martwego kodu pominięty w paczce klienta, stałe
   przypadki geometrii eksportu (testy);
-- `23cdfb2` – migawka Runtime pomijana w edycji KLIENTA, `wf32_routes` ładuje runtime tylko przy `api_services` (`api/wf32_routes.py`).
+- `23cdfb2` – migawka Runtime pomijana w edycji KLIENTA, `wf32_routes` ładuje runtime tylko przy `api_services` (`api/wf32_routes.py`);
+- `af2d3db` – test podziału API porównuje skrót OpenAPI bez `info.version` (po podbiciu wersji do 1.46.1); tylko `tests/` (§8).
 
 ## 8. Wyniki kontroli (z CHECKS.md)
 
 **Środowisko kontroli:**
 - kontener Linux (Python 3.13.18, `/home/user/venv`), symulator MT5 (FakeMT5);
 - brak terminala MT5 i Windows, brak klucza Anthropic;
-- kontrole wykonano w sobotę, gdy symulator jest zamknięty na weekend, dlatego testy z rynkiem uruchomiono z
+- kontrole wykonano w sobotę, gdy symulator jest zamknięty na weekend, dlatego kontrole z rynkiem uruchomiono z
   `MQ_FAKE_MARKET_ALWAYS_OPEN=1` (opisane w narzędziach).
 
 | Kontrola | Polecenie | Wynik |
 |---|---|---|
-| Pełne testy offline (stan po Etapie 4 faza 1, `505f75a` – przed fazą 2 `082575f` i podbiciem wersji `0025646`) | `python tools/run_tests.py` | 3864 testy, 0 porażek, 33 pominięte, lint OK („WSZYSTKIE TESTY OFFLINE ZALICZONE”) |
+| Pełne testy offline (stan po Etapie 4 faza 1, `505f75a`) | `python tools/run_tests.py` | 3864 testy, 0 porażek, 33 pominięte, lint OK („WSZYSTKIE TESTY OFFLINE ZALICZONE”) |
 | Golden replay po fazie 1 (`280b6f1`) i fazie 2 (`082575f`) | `tools/golden_run.py replay` + `compare` z `final_wave_cf5d941` | identyczne (`replay_A_strategies`, `replay_B_pack_summary`, `replay_B_pack_report`) |
 | Testy API + strażniki po fazie 2 | celowane (`test_arch146_e4_*`, architecture, tools_cli, platform_misc, platform_api, wf32) | 194 OK |
 | routes_inventory | `python tools/routes_inventory.py --check` | ZGODNE (522 trasy OWNER, 513 CLIENT) |
 | doctor | `python -m masterquo doctor` (tymczasowy katalog danych) | BRAK BŁĘDÓW KRYTYCZNYCH; uwagi środowiskowe: Linux, brak pakietu MetaTrader5 (tylko Windows), brak klucza Anthropic, model Claude nieustawiony |
 | quant inventory | `python -m masterquo quant inventory` | 126 komponentów, 126 sklasyfikowanych, z adapterem 58, NOT_APPLICABLE uzasadnione 60, brakujące 0; operacyjnie gotowe 0, zwalidowane 0 (świeża instalacja bez treningu – poprawny stan) |
-| migration_check | `MQ_FAKE_MARKET_ALWAYS_OPEN=1 python tools/migration_check.py --old-ref ee5888a` | 13/13 PASS (przed podbiciem wersji; ponowić na 1.46.1) |
+| migration_check (1.46.0 → 1.46.1) | `MQ_FAKE_MARKET_ALWAYS_OPEN=1 python tools/migration_check.py --old-ref ee5888a` | 13/13 PASS: 1.46.1 startuje na kopii danych 1.46.0, konfiguracja zachowana, strefy odtworzone, migracje bazy 27 → 29 zachowane, powrót do 1.46.0 działa (na kopii zapasowej i z `config.v1.bak.json`) |
 | check_requirements_win | `python tools/check_requirements_win.py` | OK (wszystkie pliki requirements, cp312 i cp313) |
 | Go (desktop) | `go vet ./...`, `go test ./...` | OK |
 | Frontend | `npx tsc --noEmit`, `npm run build` (vite) | OK; `frontend/dist` przebudowany i zacommitowany |
 | integration_matrix | `python tools/integration_matrix.py --check` | 28/37 – brakujące to wyłącznie strony/testy UI 1.33 usunięte przy przebudowie interfejsu 1.42 (macierz archiwalna, opisane w narzędziu) |
-| models check (smoke + live 60 s, środowiska modeli i oficjalne wagi) | `python -m masterquo models check --smoke --live 60` (`env_all.sh`) | pierwszy przebieg: DZIAŁA 114, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, BŁĄD 1 (`analysis:montecarlo` – nieaktualny smoke sprzed D11, poprawiony w `bd0d842`). Przebieg końcowy (2026-11-28 11:43 UTC, po `bd0d842` i `33a18bc`, czyli poprawce fałszywego BŁĘDU smoke `lab:TREE` przy wyniku 0.0): 126 komponentów, DZIAŁA 115, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, bez BŁĘDU. Zapis: `docs/arch146/etap5/models_check_smoke_live.*` z commitu `eb3d217` na gałęzi `claude/architektura-modele-146`; w tej gałęzi `33a18bc` i `eb3d217` pojawią się po scaleniu |
+| models check (smoke + live 60 s, środowiska modeli i oficjalne wagi) | `python -m masterquo models check --smoke --live 60` (`env_all.sh`) | **końcowy (`eb3d217`): DZIAŁA 115, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, BŁĄD 0** (`docs/arch146/etap5/models_check_smoke_live.json` / `.md`). Wcześniejsze przebiegi wykryły 2 błędy samego narzędzia smoke (nie modeli): `analysis:montecarlo` – smoke sprzed wariantu opisowego D11 (poprawka `bd0d842`); `lab:TREE` – `float(p or -1)` traktował `raw_score` 0.0 jak brak (poprawka `33a18bc`, test `TestSmokeZeroIsAValue`) |
+| Pełne testy + `--legacy` na 1.46.1 (`eb3d217`) | `python tools/run_tests.py --legacy` | główny zestaw 3896 testów: **1 porażka** – skrót OpenAPI z numerem wersji w migawce bazy (podbicie 1.46.0 → 1.46.1; test poprawiony w `af2d3db`: skrót bez `info.version` i osobno wersja == `APP_VERSION`) i **1 błąd** – kolizja portu 8781 (równoległy przebieg testów paczki – błąd organizacji kontroli); po poprawce oba moduły (`test_arch146_e4_api_split`, `test_wf32_api`) 23/23 OK osobno; lint OK. Legacy: OPERATIONAL 85/85, MACRO_GUARD 287/287, M04N 96/96, OFFLINE 47/48 – jedyny błąd `vendor/legacy_core/BRIDGE_TESTS.py::test_40` importuje `tkinter` (brak w Pythonie tego Linuksa), identycznie jak w Etapie 0; kod `vendor/` bez zmian |
+| Testy offline w rozpakowanej paczce OWNER (bez `.git`) | `python tools/run_tests.py` w `Apollo23_1_46_1.zip` | **przed poprawką:** 3899 testów, **3 porażki + 4 błędy** – wszystkie: pliki tylko z repozytorium (`tools/research/`, `archive/`, `update_charts/`, `git ls-files`). **Po poprawce** (`6c6409e`, `8b88291` – wspólne warunki pominięcia w `tests/_env.py`: `CLIENT_EDITION`, `OWNER_FILES`, `GIT_REPO`, `repo_only`; paczka zbudowana z `8b88291`): 3900 testów, 0 porażek, 0 błędów, 60 pominiętych (+8 pominięć: 4 `tools/research`, 2 git, 1 `archive`, 1 `update_charts`), lint OK, „WSZYSTKIE TESTY OFFLINE ZALICZONE” |
+| Testy offline w rozpakowanej paczce KLIENTA (bez `.git`, bez plików OWNER, licencja zablokowana) | `python tools/run_tests.py` w `Apollo23_KLIENT_1_46_1.zip` | **przed poprawką:** 3862 testy, **27 porażek + 34 błędy** (deterministyczne – drugi osobny przebieg identyczny): API klienta bez licencji odpowiada 402 (zamierzone), brak plików OWNER, brak plików repozytorium; ten sam problem miała paczka klienta 1.46.0 (`run_tests` nie znał edycji klienta). Klasyfikacja 61 unikalnych porażek: 33 edycja KLIENTA bez licencji (402 z Guard `api/app.py`, silnik czeka na aktywację `runtime.py`, ekran licencji `LicenseGate.tsx`), 20 brak plików OWNER_ONLY, 7 pliki tylko z repozytorium, **1 prawdziwy błąd** – nieudany `setUp` `TestExecuteRouteSignalsPaper` zostawiał działające wątki `mt5-bridge` / `mt5-worker`, które zawyżały `tracemalloc` w `test_streaming_memory_bounded` (85 MB przy limicie ok. 34 MB; poprawka `8b88291`: `addCleanup` + test regresji). **Po poprawce** (paczka z `8b88291`): 3862 testy, 0 porażek, 0 błędów, 119 pominiętych, lint OK, „WSZYSTKIE TESTY OFFLINE ZALICZONE”. Recenzja niezależna: 0 uwag blokujących / poważnych, 4 drobne – wprowadzone w `372a72c` (zabezpieczenia Guard, kontrakt tras EXECUTION I0113 i redakcja klucza biegną także w paczce klienta). Kod produkcyjny, LIVE, licencja, Guard i edycje bez zmian (diff tylko `tests/`) |
+| Repozytorium po poprawkach testów paczek (`8b88291`) | `python tools/run_tests.py` | 3900 testów, 0 porażek, 33 pominięte – lista pominiętych identyczna jak przed zmianą (33 = 33); lint OK; ruff na zmienionych plikach 54 → 53 uwagi, 0 nowych. Po uwagach recenzji (`372a72c`) celowane moduły `test_app_process`, `test_arch146_w2_tools_cli`, `test_audit_146_d_misc_5`: 58 testów OK |
+
+**Paczki wydania 1.46.1** (z `372a72c`; `tools/build_release.py`, `tools/build_release.py --edition client`,
+`tools/build_desktop.py`, `tools/build_desktop.py --edition client`; potem `python tools/verify_release.py --all`). 4 paczki, każda
+„weryfikacja OK (ścieżki, manifest, sekrety, plik .sha256)”, a `verify_release --all` OK dla wszystkich 4 (paczka klienta: bez plików
+OWNER_ONLY, ze znacznikiem `licensing/_edition.py`):
+- `Apollo23_1_46_1.zip` – 1827 plików, 74 971 352 B, SHA256 `aa3cf6849915635a4d41aff0ba8c83df7f4f658fd2f43774eaf70802cef8ab1f`;
+- `Apollo23_KLIENT_1_46_1.zip` – 1820 plików, 74 937 914 B, SHA256 `c2e78c6590117214dccae7863cb74f0a68655d37e239d135b3054a8bde75f5fe`;
+- `Apollo23_DESKTOP_1_46_1.zip` – 2896 plików, 95 389 497 B, SHA256 `de1764ec4ca2831c3ddf12662021d6f6e4521b9d21f288aeeac2d4d20e3c4649`;
+- `Apollo23_DESKTOP_KLIENT_1_46_1.zip` – 2889 plików, 95 355 722 B, SHA256
+  `2e6c290d7dc1d2bb6203468e9fecc9db12b0e01cf7415d2558b060efeb642f5b`.
+
+go-winres odświeżył zasoby exe (`desktop/rsrc_windows_amd64.syso`, wersja 1.46.1.0).
 
 **NIEZWERYFIKOWANE (nie da się tego sprawdzić w tym środowisku):**
 - `agent:claude` – brak klucza Anthropic; kontrakt sprawdzony, wywołanie API nie;
@@ -767,15 +812,12 @@ spoza obszarów, obie zmieniające kod:
 
 **Zmiany statusów względem Etapu 3** (tabela główna `ETAP3_MODELE.md` wobec przebiegu końcowego `eb3d217`, 126 id po obu stronach):
 - BŁĄD → DZIAŁA (11): `rule:news`, `family:TS_ARIMA`, `TS_SARIMAX`, `VOL_GARCH`, `MICROSTRUCTURE`, `KALMAN_LS`, `BREAKOUT`, `SEQ_LSTM`,
-  `SEQ_GRU`, `NLP_SENTIMENT` oraz `analysis:montecarlo` – ten ostatni dopiero w przebiegu końcowym, po `bd0d842`; w pierwszym przebiegu
-  Etapu 5 był jeszcze BŁĘDEM (stąd DZIAŁA 114);
+  `SEQ_GRU`, `NLP_SENTIMENT` (te 10 wymienia CHECKS.md) oraz `analysis:montecarlo` (w `ETAP3_MODELE.md` BŁĄD – naprawa = D11);
 - NIEZWERYFIKOWANY → DZIAŁA (5): `kronos:Kronos-small`, `tsfm:chronos2`, `granite_ttm`, `tirex2`, `quant:tabicl_v2`;
 - NAPRAWIONY → DZIAŁA (4): `flow:markov3`, `mm:ste_flownet_ret`, `research:sdformerflow`, `si:MQ_MINIROCKET_RIDGE_V2`. Podsumowanie
   Etapu 3 liczy je już jako DZIAŁA (99 = 95 DZIAŁA + 4 NAPRAWIONY).
 
-Rachunek: 99 + 11 + 5 = 115 (pierwszy przebieg: 99 + 10 + 5 = 114). Pozostałe statusy bez zmian.
+Rachunek: 99 + 11 + 5 = 115. Pozostałe statusy bez zmian.
 
 „DZIAŁA” oznacza, że działa ścieżka techniczna (trening → artefakt → predykcja → kontrakt, ścieżka na żywo) na danych SYNTHETIC_TEST.
 Nie mówi nic o jakości modelu.
-
-Do uzupełnienia: pełne testy i `--legacy` na 1.46.1, `migration_check` na 1.46.1, testy z rozpakowanych paczek, `verify_release`.
