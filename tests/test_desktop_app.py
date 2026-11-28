@@ -175,6 +175,7 @@ class TestDesktopApi(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, json.loads(e.read() or b"{}")
 
+    @_env.skip_client("/api/v1/desktop i /api/v1/desktop/prefs")
     def test_1_info_and_prefs(self):
         st, i = self.call("/api/v1/desktop")
         self.assertEqual(st, 200)
@@ -203,6 +204,7 @@ class TestDesktopApi(unittest.TestCase):
         self.assertEqual(st, 403)
         self.assertIsNone(self.proc.poll())
 
+    @_env.skip_client("POST /api/v1/desktop/restart-engine")
     def test_3_restart_request_ends_engine_for_the_shell(self):
         st, out = self.call("/api/v1/desktop/restart-engine", {})
         self.assertEqual(st, 200, out)
@@ -249,6 +251,7 @@ class TestDesktopFolder(unittest.TestCase):
         finally:
             os.environ.pop("MASTERQUO_DATA_DIR")
 
+    @_env.needs_git("pliki launchera i instalatorów szukane w git ls-files (paczkę sprawdza verify_release.installer_required)")
     def test_package_holds_every_file_the_launcher_and_installers_check(self):
         import re
         root = _env.ROOT

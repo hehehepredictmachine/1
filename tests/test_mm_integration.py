@@ -342,6 +342,7 @@ class TestOptionalBackends(unittest.TestCase):
             td.close()
 
 
+@_env.skip_client("/api/v1/sh i /api/v1/mm/* (ewaluacja silnika)")
 class TestMMApi(T.TestSHApi):
     test_endpoints = test_config_change_and_rollback = test_panels_in_browser = None    # reuse only the server fixture
 

@@ -746,6 +746,7 @@ class TestP003KronosNetworkHost(_HubCase):
             self.assertIn("huggingface.co", KS.child_error("")[1])
 
 
+@_env.repo_only("tools/research", "jednorazowe skrypty badawcze")
 class TestI0127ResearchScriptsPortable(unittest.TestCase):
     """tools/research/tsfm_eval miały wpisane ścieżki scratchpada innej sesji i /home/user/1/backend oraz `from common import *`."""
 

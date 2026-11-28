@@ -38,6 +38,7 @@ class TestChartsRender146(unittest.TestCase):
     def test_avwap_session_anchor(self):             # chunk_47#1
         self._case("avwap_session_anchor")
 
+    @_env.repo_only("update_charts/narzedzia/charts_1do1/fixtures", "fixture K5_xau_m15_plan.json trybu testowego 1:1")
     def test_mock_layers_unavailable_in_prod(self):  # chunk_47#2, #3, #4
         self._case("mock_layers_unavailable_in_prod")
 

@@ -76,11 +76,15 @@ class TestAppProcess(unittest.TestCase):
         self.assertIn("już działa", out.stdout)
 
     def test_02_security(self):
+        # Guard checks Host / session / Origin / CSRF BEFORE the licence (api/app.py) - runs in the client package as well
         self.assertEqual(req("/api/v1/state")[0], 401)                                  # no session
         self.assertEqual(req("/api/v1/health", headers={"Host": "evil.example:8799"})[0], 421)  # DNS rebinding
         self.assertEqual(req("/api/v1/mode", "POST", {"mode": "PAPER"}, opener=self.op)[0], 403)  # no origin/csrf
         self.assertEqual(req("/api/v1/mode", "POST", {"mode": "PAPER"}, {"Origin": "http://evil.example", "X-MQ-CSRF": self.csrf}, self.op)[0], 403)
         self.assertEqual(req("/api/v1/mode", "POST", {"mode": "PAPER"}, {"Origin": BASE, "X-MQ-CSRF": "bad"}, self.op)[0], 403)
+
+    @_env.skip_client("POST /api/v1/mode (tryb PAPER / SIGNALS)")
+    def test_02b_security_authorised_mode_switch(self):
         st, body = req("/api/v1/mode", "POST", {"mode": "PAPER"}, self.H(), self.op)
         self.assertEqual(st, 200, body)                                                    # authorised; PAPER needs no confirmation
         self.assertEqual(json.loads(body)["mode"], "PAPER")
@@ -89,6 +93,7 @@ class TestAppProcess(unittest.TestCase):
         st, body = req("/api/v1/mode", "POST", {"mode": "READ_ONLY"}, self.H(), self.op)  # legacy name maps to SIGNALS
         self.assertEqual((st, json.loads(body)["mode"]), (200, "SIGNALS"))
 
+    @_env.skip_client("/api/v1/state i /api/v1/candles (decyzja silnika)")
     def test_03_state_and_charts(self):
         self.assertTrue(wait_for(lambda: json.loads(req("/api/v1/state", opener=self.op)[1]).get("decision") is not None, 90, 1))
         s = json.loads(req("/api/v1/state", opener=self.op)[1])
@@ -108,6 +113,7 @@ class TestAppProcess(unittest.TestCase):
             self.assertGreater(len(c["bars"]), 100, tf)
             self.assertIn("overlays", c)
 
+    @_env.skip_client("POST /api/v1/secrets/anthropic, /api/v1/config")
     def test_04_secret_never_returned(self):
         key = "sk-ant-api03-SECRETVALUE-1234567890"
         self.assertEqual(req("/api/v1/secrets/anthropic", "POST", {"api_key": key}, self.H(), self.op)[0], 200)
@@ -121,6 +127,7 @@ class TestAppProcess(unittest.TestCase):
         self.assertNotIn("SECRETVALUE", logs)
         req("/api/v1/secrets", "POST", {"name": "ANTHROPIC_API_KEY", "value": None}, self.H(), self.op)
 
+    @_env.skip_client("WebSocket /api/v1/ws (zdarzenia silnika)")
     def test_05_websocket_auth_and_resync(self):
         import websockets
         sid = next(c.value for c in self.jar if c.name == "mq_sid")
@@ -147,6 +154,7 @@ class TestAppProcess(unittest.TestCase):
                 self.assertEqual(cm.exception.rcvd.code, 4403)
         asyncio.run(run())
 
+    @_env.skip_client("/api/v1/strategy/auto (skany silnika)")
     def test_06_auto_strategy_api_separate_from_execution(self):
         self.assertTrue(wait_for(lambda: json.loads(req("/api/v1/strategy/auto", opener=self.op)[1]).get("scans", 0) >= 1, 90, 1))
         a = json.loads(req("/api/v1/strategy/auto", opener=self.op)[1])
@@ -169,12 +177,14 @@ class TestAppProcess(unittest.TestCase):
         self.assertEqual(req("/api/v1/strategy/mode", "POST", {"strategy_mode": "AUTO"}, self.H(), self.op)[0], 200)
         self.assertEqual(json.loads(req("/api/v1/playbook", opener=self.op)[1]).keys() >= {"cards", "note"}, True)
 
+    @_env.skip_client("/api/v1/strategy/auto (skany silnika)")
     def test_07_backend_keeps_working_without_browser(self):
         n1 = json.loads(req("/api/v1/strategy/auto", opener=self.op)[1])["scans"]
         time.sleep(6)                                         # no WebSocket client connected during this time
         n2 = json.loads(req("/api/v1/strategy/auto", opener=self.op)[1])["scans"]
         self.assertGreater(n2, n1)
 
+    @_env.skip_client("/api/v1/appearance/assets i upload")
     def test_08_gif_assets_and_upload(self):
         # 1.42: the 1.41 built-in frog / matrix GIFs left with the old interface (archive/ui_1_41) - the endpoint says so (NONE), never fakes
         a = json.loads(req("/api/v1/appearance/assets", opener=self.op)[1])

@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import unittest
 
-import _env  # noqa: F401
+import _env
 
 
 class TestBodyNum(unittest.TestCase):
@@ -89,12 +89,13 @@ class TestApiInputValidation(unittest.TestCase):
         os.environ["PMW_BOOTSTRAP"] = "0"
         from _demo_server import Server
         cls.S = Server
-        Server.start_server()
+        Server.start_server(needs_licence=False)     # test_foreign_page_cannot_log_the_panel_out: session only (also CLIENT)
 
     @classmethod
     def tearDownClass(cls):
         cls.S.stop_server()
 
+    @_env.skip_client("trasy lab / tlg / asge / indicators / kronos (odpowiedź 402 zamiast 400)")
     def test_bad_values_answer_400(self):
         c = self.S.call
         self.assertEqual(c("/api/v1/lab/memory?tf=M5&t=garbage")[0], 400)
@@ -115,6 +116,7 @@ class TestApiInputValidation(unittest.TestCase):
         self.assertEqual(c("/api/v1/indicators/anchors", {"timeframe": "M5", "source_time": "2026-01-05T10:00:00"})[0], 400)
         self.assertEqual(c("/api/v1/indicators/anchors", {"timeframe": "M5", "source_time": 1e20})[0], 400)
 
+    @_env.skip_client("trasy v3.2 models / tlg / orderflow (odpowiedź 402 zamiast 400)")
     def test_wf32_routes_validate_input(self):
         """Chunk 04 (SREDNI): wrong types in v3.2 routes answered 500; loot scores > 100 granted LEGENDARY; non-ASCII CSRF was a 500."""
         c = self.S.call

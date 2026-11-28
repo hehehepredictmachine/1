@@ -412,6 +412,7 @@ class TestRouteInventory(unittest.TestCase):
     def tearDownClass(cls):
         cls.td.close()
 
+    @_env.needs_owner_files("routes_inventory.check() buduje trasy edycji OWNER (api/owner_routes.py)")
     def test_inventory_matches_app(self):
         self.assertTrue(self.RI.OUT.exists(), "brak docs/arch146/routes_inventory.json")
         self.assertEqual(self.RI.check(), [], "odśwież: python tools/routes_inventory.py")
@@ -443,6 +444,7 @@ class TestRouteInventory(unittest.TestCase):
             self.assertIn("POST /api/v1/kill", text)
         self.assertIn("/api/v1/kill", self.RI.__doc__)
 
+    @_env.needs_owner_files("routes_inventory._app(\"OWNER\") importuje api/owner_routes.py")
     def test_offline_data_dir_only_when_unset_and_removed_at_exit(self):
         # uwaga recenzenta: os.environ.setdefault("MASTERQUO_DATA_DIR", tempfile.mkdtemp(...)) tworzył katalog przy KAŻDYM wywołaniu
         # (także przy ustawionej zmiennej) i nigdy go nie usuwał (tools/routes_inventory.py, tools/model_map.py, tools/model_docs.py)
@@ -485,13 +487,13 @@ class TestExecutionRoutesGuarded(unittest.TestCase):
         from fastapi.testclient import TestClient
         from masterquo.api import app as A
         self.td = _env.TempData()
-        self.rt = _mock_rt()
+        self.addCleanup(self.td.close)                     # 1.46.1: also when create_app raises (MASTERQUO_DATA_DIR restored)
+        # the OWNER edition registers api/owner_routes.py (absent from the client package): the client package checks the same contract on
+        # a CLIENT-edition stub (licence unlocked in the stub only - the product's licence code and dev_overrides are untouched)
+        self.rt = _mock_rt("OWNER" if _env.OWNER_FILES else "CLIENT")
         self.c = TestClient(A.create_app(self.rt, ROUTE_PORT), base_url=f"http://127.0.0.1:{ROUTE_PORT}")
+        self.addCleanup(self.c.close)
         self.origin = {"Origin": f"http://127.0.0.1:{ROUTE_PORT}"}
-
-    def tearDown(self):
-        self.c.close()
-        self.td.close()
 
     def _order_calls(self):
         rt = self.rt
@@ -519,6 +521,7 @@ class TestExecutionRoutesGuarded(unittest.TestCase):
         self.rt.gateway.execute.assert_called_once_with("MQD-X", initiated_by="USER")
 
 
+@_env.needs_owner_files("create_app na atrapie edycji OWNER importuje api/owner_routes.py")
 class TestExecuteRouteSignalsPaper(unittest.TestCase):
     """I0113 contract: POST /api/v1/execute through the route on the terminal simulator - SIGNALS blocks, PAPER fills on paper; in neither
     mode does the route reach order_send."""
@@ -530,12 +533,17 @@ class TestExecuteRouteSignalsPaper(unittest.TestCase):
         from masterquo.execution.modes import ModeManager
         from masterquo.execution.paper import PaperBroker
         from test_risk_execution import LIMITS
+        # 1.46.1: addCleanup (not tearDown) - a setUp that fails after b.start() must not leave the bridge / worker threads running
+        # (TestExecuteRouteSignalsPaperSetUpCleanup); cleanups run in reverse order: bridge, worker, data folder
         self.td = _env.TempData()
+        self.addCleanup(self.td.close)
         cfg, db, bus, log, fake, worker, b = _env.core()
+        self.addCleanup(worker.stop)
         self.db, self.fake, self.worker, self.b = db, fake, worker, b
         cfg.update({"execution": {"primary_path": {"XAUUSD": "ACTIVE"}}})
         cfg.update({"risk": LIMITS, "costs": {"slippage_stress_points": 5}})
         b.start()
+        self.addCleanup(b.stop)
         self.assertTrue(_env.wait_for(lambda: b.state == "CONNECTED" and b.quote_status() and b.symbol_info, 40))
         self.modes = ModeManager(cfg, db, bus, log, account_provider=lambda: (b.account_status(), b.account_key, b.synthetic))
         self.modes.set_mode("SIGNALS", account=None, account_key=None, synthetic=True)
@@ -564,11 +572,6 @@ class TestExecuteRouteSignalsPaper(unittest.TestCase):
         self.route = next(r.endpoint for r in app.routes if getattr(r, "path", None) == "/api/v1/execute")
         self.ExecReq = A.ExecReq
 
-    def tearDown(self):
-        self.b.stop()
-        self.worker.stop()
-        self.td.close()
-
     def _decision(self, did):
         from datetime import UTC, datetime, timedelta
         e = self.b.quote_status()["bid"]
@@ -590,6 +593,25 @@ class TestExecuteRouteSignalsPaper(unittest.TestCase):
         r = self.route(self.ExecReq(decision_id="MQD-P"))
         self.assertEqual((r["status"], r.get("paper")), ("FILLED", True))
         self.assertEqual(calls, [])
+
+
+class TestExecuteRouteSignalsPaperSetUpCleanup(unittest.TestCase):
+    """Paczka klienta 1.46.1: setUp TestExecuteRouteSignalsPaper padał na create_app (brak api/owner_routes.py) PO b.start(); bez tearDown
+    wątki MarketBridge / MT5Worker pracowały do końca procesu testów, a ich alokacje zawyżały pomiar tracemalloc innego testu
+    (test_audit_146_d_mq_lab_3.TestTickArchiveStreaming.test_streaming_memory_bounded: 85 MB przy limicie ~34 MB). Każdy zasób setUp
+    jest zamykany przez addCleanup - także wtedy, gdy setUp przerwie wyjątek."""
+
+    def test_failed_setup_stops_the_bridge_and_the_worker(self):
+        from masterquo.api import app as A
+        case = TestExecuteRouteSignalsPaper("test_signals_and_paper_never_call_order_send_through_the_route")
+        self.addCleanup(case.doCleanups)                               # also when an assertion below fails (doCleanups pops, no double stop)
+        with mock.patch.object(A, "create_app", side_effect=ModuleNotFoundError("No module named 'masterquo.api.owner_routes'")), \
+                self.assertRaises(ModuleNotFoundError):
+            case.setUp()                                               # what the client package did (skip decorators bypassed here)
+        threads = [case.worker._thread, case.b._thread]                # mt5-worker, mt5-bridge started by setUp
+        self.assertTrue(all(t.is_alive() for t in threads))
+        case.doCleanups()                                              # what unittest does after a failed setUp (tearDown is NOT called)
+        self.assertTrue(_env.wait_for(lambda: not any(t.is_alive() for t in threads), 20, 0.2), [t.name for t in threads if t.is_alive()])
 
 
 # ============================================================================================== I0028 / I0037 ledger view

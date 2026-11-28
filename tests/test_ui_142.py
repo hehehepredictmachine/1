@@ -39,6 +39,7 @@ def health():
         return False
 
 
+@_env.skip_client("panel pokazuje ekran licencji zamiast menu / FOREX")
 @unittest.skipUnless(HAVE_PW, "playwright not installed")
 class TestUI142(unittest.TestCase):
     @classmethod

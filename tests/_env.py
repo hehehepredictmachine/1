@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import time
+import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -16,6 +17,43 @@ os.environ.setdefault("MQ_BASKETS_OFFLINE", "1")          # 1.41: no Hyperliquid
 sys.path.insert(0, str(ROOT / "backend"))
 
 UTC = timezone.utc
+
+# ------------------------------------------------------------------------------------------- 1.46.1: what this copy of the program is
+# The same suite runs in the repository (git, OWNER edition) and in the unpacked release packages (05_TESTY_OFFLINE.bat). A package is
+# built from tools/build_release.tracked(): no .git, no release/ archive/ update_charts/ tools/research/ ...; the CLIENT package also
+# without verify_release.OWNER_ONLY, with the licensing/_edition.py marker and a licence-locked API. Tests that need what a package does
+# not have are skipped there with a reason (the shared conditions below) - in the repository none of them skips anything.
+_LICENSING = ROOT / "backend" / "masterquo" / "licensing"
+CLIENT_MARKER = _LICENSING / "_edition.py"         # written only into the client package (tools/build_release.client_marker)
+GIT_REPO = (ROOT / ".git").exists()                # a directory in the repository, a file in a git worktree; a package has none
+OWNER_FILES = (_LICENSING / "owner.py").is_file()  # verify_release.OWNER_ONLY are present (repository / OWNER package)
+# as masterquo.licensing.edition.edition(), read ONCE at import (test discovery): a test that sets PMW_EDITION=CLIENT for its own
+# client-edition case (test_license_client - with the PMW_TEST_* overrides of the repository) does not switch the other tests
+CLIENT_EDITION = (os.environ.get("PMW_EDITION", "").strip().upper() == "CLIENT" or CLIENT_MARKER.exists() or not OWNER_FILES)
+
+
+def skip_client(why: str):
+    """The test needs the unlocked API / engine / panel. The CLIENT edition without a licence answers 402 LICENSE_REQUIRED (api/app.py
+    Guard), does not start the engine (runtime.py: start after activation) and the panel shows the licence screen - intended product
+    behaviour; the client edition has no test bypass (licensing/edition.dev_overrides() is False there)."""
+    return unittest.skipIf(CLIENT_EDITION, f"edycja KLIENTA bez licencji (402 LICENSE_REQUIRED, silnik nie startuje): {why}")
+
+
+def needs_owner_files(why: str):
+    """The test imports / reads a file of verify_release.OWNER_ONLY (licensing/owner.py, signing.py, api/owner_routes.py,
+    LicenseGeneratorPanel.tsx ...) - removed from the client package."""
+    return unittest.skipUnless(OWNER_FILES, f"brak plików wersji właściciela (verify_release.OWNER_ONLY) w paczce klienta: {why}")
+
+
+def needs_git(why: str):
+    """The test lists files with git (git ls-files) - a release package has no .git."""
+    return unittest.skipUnless(GIT_REPO, f"brak repozytorium git (paczka wydania nie ma .git): {why}")
+
+
+def repo_only(path: str, why: str = ""):
+    """The test reads `path`, which exists only in the repository (tools/build_release.tracked() never packages it)."""
+    return unittest.skipUnless((ROOT / path).exists(), f"{path} jest tylko w repozytorium – nie wchodzi do paczki wydania"
+                               + (f": {why}" if why else ""))
 
 
 def api_sources() -> str:

@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import unittest
 import urllib.error
 import urllib.request
 
@@ -26,7 +27,12 @@ def health():
 
 class Server:
     @classmethod
-    def start_server(cls):
+    def start_server(cls, needs_licence: bool = True):
+        """needs_licence=False: the class also has tests that pass without a licence (session / security) - its licence-dependent tests
+        are marked with _env.skip_client instead."""
+        if needs_licence and _env.CLIENT_EDITION:
+            raise unittest.SkipTest("edycja KLIENTA bez licencji: API serwera demo odpowiada 402 LICENSE_REQUIRED, silnik nie startuje "
+                                    "(zamierzone działanie produktu, w paczce klienta nie ma obejść testowych)")
         if health():
             raise RuntimeError(f"port {PORT} busy")
         cls.td = TempData()

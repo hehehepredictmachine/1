@@ -99,6 +99,7 @@ class TestTelemetryEndpoint(unittest.TestCase):
             cls.proc.kill()
         cls.td.close()
 
+    @_env.skip_client("/api/v1/telemetry (publikacje działającego silnika)")
     def test_shape_and_real_activity(self):
         self.assertTrue(wait_for(lambda: (call("/api/v1/telemetry")[1].get("topics") or {}).get("quote", {}).get("count", 0) > 0, 60, 0.5))
         code, d = call("/api/v1/telemetry")

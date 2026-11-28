@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import _env  # noqa: F401
+import _env
 from _env import TempData, wait_for
 
 _REAL_SLEEP = time.sleep
@@ -176,10 +176,18 @@ class TestDatabaseExecuteCount(unittest.TestCase):
 class TestExportRedactsOwnerKey(unittest.TestCase):
     """focus_X7#13: SECRET_PATTERNS had a non-existent 'PMW1-PRIV-' marker; the real owner key text was neither redacted nor detected."""
 
+    # licensing/owner.KEY_HEADER (owner.py is not in the client package); equality checked by test_key_header_matches_owner_module
+    KEY_HEADER = "PMW-OWNER-ED25519-" + "PRIVATE-KEY v1"
+
     def _key_text(self):
-        from masterquo.licensing.owner import KEY_HEADER
+        KEY_HEADER = self.KEY_HEADER
         seed = "3c" * 32                                    # dummy seed (not a real key), built at run time
         return KEY_HEADER + "\n" + "seed: " + seed + "\npublic: " + "00" * 32 + "\n", seed
+
+    @_env.needs_owner_files("porównanie z licensing/owner.KEY_HEADER")
+    def test_key_header_matches_owner_module(self):
+        from masterquo.licensing.owner import KEY_HEADER
+        self.assertEqual(self.KEY_HEADER, KEY_HEADER)
 
     def test_owner_private_key_is_redacted_and_detected(self):
         from masterquo.exports.core import REDACTED, Redactor

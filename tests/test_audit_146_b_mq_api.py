@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import urlencode
 
-import _env  # noqa: F401
+import _env
 from _env import TempData
 
 PORT = 18782
@@ -564,6 +564,7 @@ class LabTrainNeedsPoint(_Base):
 
 
 # ------------------------------------------------------------------------------------------------------------- chunk_03#18
+@_env.needs_owner_files("trasy generatora api/owner_routes.py")
 class OwnerLicenseHwid(_Base):
     def test_numeric_hwid_is_400(self):
         from fastapi import FastAPI
