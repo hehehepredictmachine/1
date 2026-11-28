@@ -21,7 +21,7 @@ opis 1.18 (przeniesiony bez zmian do `docs/archiwum/INTEGRATION_MAP_1_18.md`). O
 | TSFM (Chronos-2, Granite TTM, TiRex-2) | `python -m tsfm_runtime.worker --model <id>` z `.venv_chronos2` / `.venv_granite` / `.venv_tirex2` (`tsfm/service.py:206`) | prognozy modeli bazowych | proces potomny na model |
 | TabICL | `python -m tabicl_runtime.worker` z `.venv_tabicl` (`quant/tabicl.py:421`) | TabICLv2 dla Quant | proces potomny, slot ciężki Governora |
 | rodziny głębokie | `python -m deep_runtime.worker` z `.venv_deep` (`modelhub/families/deep.py:5-7`) | SEQ_LSTM / SEQ_GRU / RL_PPO, NLP | proces jednorazowy albo `--serve` |
-| SDformerFlow | `python -m sdformer_runtime.train` / `.infer` (`research/service.py:548`, `:622`; interpreter `MQ_SDF_PYTHON`) | moduł badawczy | proces jednorazowy |
+| SDformerFlow | `python -m sdformer_runtime.train` / `.infer` (`research/service.py:548`, `:622`); interpreter z torch: pierwszy istniejący z 6 venv modeli (`.venv_deep`, `.venv_tirex2`, `.venv_tabicl`, `.venv_chronos2`, `.venv_kronos`, `.venv_granite`), `MQ_SDF_PYTHON` tylko jako ostatnia możliwość (`research/service.torch_python`, `research/service.py:169-176`) | moduł badawczy | proces jednorazowy |
 | trening | `python -m masterquo training run` (runner `training/runner.py`), `train-all`, CLI modułów | zadania treningu, artefakty | pliki w `data/`; blokady `locks.py` |
 | Studio | `studio/app.py` – osobny proces, własny port i katalog danych | Data & Training Studio | nie importuje Runtime bota (`studio/app.py:1-2`); wspólna blokada eksportu `export[:<inst>]` |
 | terminal MT5 | użytkownik | dane, konto, zlecenia | tylko przez `mt5/worker.MT5Worker` |
@@ -305,7 +305,7 @@ w inwentarzu); kontrakt sesja + CSRF + Origin sprawdza `TestRouteInventory`.
 
 ## 6. Środowiska modeli (`runtimes.py`)
 
-Jeden rejestr osobnych środowisk Pythona (I0117): `ENVIRONMENTS` (`runtimes.py:26-34`), kolejność kandydatów interpretera
+Jeden rejestr 7 osobnych środowisk Pythona (I0117; dwie listy folderów venv zostały poza nim – niżej): `ENVIRONMENTS` (`runtimes.py:26-34`), kolejność kandydatów interpretera
 `python_candidates` (zmienna → ścieżka z ustawień → `<root>/<venv>/Scripts/python.exe` → `<root>/<venv>/bin/python`, `runtimes.py:43-47`),
 `find_python` (`runtimes.py:50-52`), wspólny budżet RAM procesu treningu `DEFAULT_RAM_BUDGET_MB = 8192` (`runtimes.py:23`; zmienna
 `MQ_RAM_BUDGET_MB`), lista zmiennych procesu `ENV_VARS` (`runtimes.py:57-87`) renderowana do `.env.example` (`env_example_section`).
@@ -320,6 +320,14 @@ Jeden rejestr osobnych środowisk Pythona (I0117): `ENVIRONMENTS` (`runtimes.py:
 | tabicl | `.venv_tabicl` | `MQ_TABICL_PYTHON` | – | `tabicl_runtime` | `quant/tabicl.py:80-83`, `:421` |
 | deep | `.venv_deep` | `MQ_DEEP_PYTHON` | – | `deep_runtime` | `modelhub/families/deep.py:38-39` |
 
-SDformerFlow nie ma własnego wpisu w `ENVIRONMENTS`: interpreter z torch podaje `MQ_SDF_PYTHON` (`runtimes.py:59`,
-`research/service.py:176`). Pakiety `backend/*_runtime` nie należą do grafu `tools/cycles.py` (analizuje tylko `backend/masterquo`);
+Moduły `forecast/service.py:44`, `training/core.py:461`, `quant/tabicl.py:83` i `modelhub/families/deep.py:39` wołają
+`runtimes.find_python`; `kronos/settings.py:112` i `tsfm/settings.py:244` wołają `runtimes.python_candidates` i mają własne `find_python`
+(`kronos/settings.py:115-116`, `tsfm/settings.py:247-248`). Poza rejestrem zostały dwie listy folderów venv:
+* SDformerFlow nie ma własnego wpisu w `ENVIRONMENTS`: `research/service.torch_python` (`research/service.py:169-176`; wołają ją `:482`,
+  `:519`, `:608`) szuka torch w 6 venv modeli we własnej kolejności (`.venv_deep`, `.venv_tirex2`, `.venv_tabicl`, `.venv_chronos2`,
+  `.venv_kronos`, `.venv_granite`; w każdym `Scripts/python.exe`, potem `bin/python`), a `MQ_SDF_PYTHON` (`runtimes.py:59`) czyta dopiero
+  na końcu, jako ostatnią możliwość (`research/service.py:176`) – zmienna nie zastępuje znalezionego venv;
+* `modelhub/check.ENV_VENVS` (`modelhub/check.py:39`) – druga kopia listy 7 folderów venv (`models check`).
+
+Pakiety `backend/*_runtime` nie należą do grafu `tools/cycles.py` (analizuje tylko `backend/masterquo`);
 `models check` uznaje producenta za NIEZWERYFIKOWANY, gdy jego środowiska brak (`modelhub/check.py:1-25`).

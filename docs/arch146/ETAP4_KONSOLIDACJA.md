@@ -190,6 +190,11 @@ projekcja tożsamości widoków = baza, bez pełnych tekstów, pomijany bez git)
 * pełny rekord producenta z ETAP2 §3 (kategoria, środowisko, moduł właściciela, StatusAdapter, UseAdapter, id REQUIRED) – `PRODUCERS` ma
   tylko id i tabelę; `quant/ids` musi zostać modułem bez importów (importuje go ścieżka decyzyjna), a adaptery stanu i użycia to wywołania
   kodu właścicieli – osobny krok; kategorie i środowiska są w `EXTRA_PRODUCERS`, `SERVICES` i nakładkach inwentarza;
+* brakujący producenci z ETAP2 §3 / §4 (TiRex-2, TabICL, MetaModel, research – „poza rejestrem” w diagnozie) – nie dopisywani w Etapie 4,
+  bo zrobiły to fale napraw; obszar tylko potwierdził: `tsfm:tirex2` w `ALIASES` (I0206, `quant/ids.py:53-55`), `quant:tabicl_v2`
+  w `EXTRA_PRODUCERS` (`quant/ids.py:96`), `quant:metamodel` w `SERVICES` (I0529 – właściciel `quant` rozwiązuje się sam,
+  `quant/ids.py:178`), `research:graph50`, `research:g7_smc_radar`, `research:sdformerflow` w `EXTRA_PRODUCERS` (`quant/ids.py:117-121`);
+  wszystkie są w `PRODUCERS` (126 id);
 * kopie list id poza obszarem: `training/pepe_center.py:326-327`, `api/routes/kronos_tsfm.py:149` (`_ts_mid`), `sh/service.py:620` (obszar
   chroniony SH, kolejność ma znaczenie), `mm/service.py:34`, `quant/adapters.py:30` (`SETUP_SCOPED`), `tools/integration_matrix.py:123`;
 * niespójność kategorii katalogu (`CAT_FROM_INV`: `MODEL_PRETRAINED` → TRAINABLE vs wiersze SH PRETRAINED) – zmiana odpowiedzi
@@ -236,7 +241,16 @@ przed i po – bundle bajtowo ten sam. Warstwy: 63 → 60 w obszarze (−4 pary,
 * nieosiągalny stos wykresów 1.29–1.36 frontendu (`components/ChartPanel.tsx`, `components/ChartSettings.tsx`, `chartprefs.ts`,
   `chartview.ts`, `zones.ts`, `features/pmw133/overlays.tsx`, `features/pmw133/usePoll.ts` – dziś 1706 linii) – status UDOKUMENTOWANE
   w audycie 1.45, czytają go testy fal napraw i `tools/integration_matrix.py`; decyzja właściciela;
-* `frontend/dist` – przebudowany przy wydaniu 1.46.1 (`42a0fb0`); `MANIFEST_SHA256.txt` odświeża `tools/build_release.py`.
+* `frontend/dist` – przebudowany przy wydaniu 1.46.1 (`42a0fb0`); `MANIFEST_SHA256.txt` odświeża `tools/build_release.py`;
+* `InstrumentSpec.quantize_price` (0 wywołań) zostaje świadomie na liście `ALLOW` strażnika `TestNoDeadDefinitions`
+  (`tests/test_arch146_e4_cycles_dead.py:232-233`; I0053 – `quant/units` to biblioteka badawcza, `PRODUCTION_API = binary_ev`);
+* endpointów API nie usunięto: 4 trasy `/api/v1/baskets/otc*` (`GET /otc`, `PUT /otc/meta`, `POST /otc/ticks`, `POST /otc/payoff`,
+  klasa INTERNAL w `docs/arch146/routes_inventory.json`) zostają jako kontrakt publiczny (odpowiedź 410 / RETIRED); pilnuje ich
+  `TestRetiredOtcCodeReconfirmed.test_historical_labels_and_endpoints_kept` (obecność w `routes_inventory.json`,
+  `tests/test_arch146_e4_cycles_dead.py:401-403`);
+* reszta uwagi recenzji o korpusie skanu (poprawka `505f75a` objęła tylko pominięcie testu w paczce klienta): korpus
+  `TestNoDeadDefinitions` obejmuje `frog_wizard_bot/` (`CORPUS_DIRS`, `tests/test_arch146_e4_cycles_dead.py:218`), którego nie ma
+  w żadnej paczce (`tools/build_release.py:93` go pomija) – recenzja: „kruche na przyszłość”; niepoprawione.
 
 **Usunięte w `505f75a`:** `TestNoDeadDefinitions` pomijany w paczce klienta (znacznik `licensing/_edition.py` – brak plików OWNER_ONLY dawał
 3 fałszywe trafienia).
@@ -292,8 +306,9 @@ test mutacyjny recenzji: 15 z 16 mutantów wykrytych (16. – brak przypadku `o 
   `runtime.py:250-251`); warunek D1 bez zmian, dopisany tylko komentarz (`runtime.py:135-138`).
 
 **Dowód neutralności:** golden identyczny (`scratchpad/arch/e4a/golden/cmp.md`; recenzja `scratchpad/rev_e4a/golden/cmp.md`); migawka startu
-bazy `505f75a` w `tests/data/arch146_e4_runtime_base.json` (atrybuty usług, typy, kolejność i nazwy 41 wątków, 522 trasy) – po zmianie
-identyczna (`tests/test_arch146_e4_composition_root.py::TestRuntimeSnapshotVsBase`); porównanie API baza vs worktree – „IDENTYCZNE (poza
+bazy `505f75a` w `tests/data/arch146_e4_runtime_base.json` (atrybuty usług, typy, kolejność i nazwy 41 wątków startowanych z wątku
+głównego – `probe.threads_started_main`, 522 trasy) – po zmianie identyczna (`tests/test_arch146_e4_composition_root.py::TestRuntimeSnapshotVsBase`;
+wątki startowane przez wątki usług nie są w migawce, `tests/test_arch146_e4_composition_root.py:70-71`, `:85-86`, not_done niżej); porównanie API baza vs worktree – „IDENTYCZNE (poza
 polami zmiennymi w czasie)” (`scratchpad/arch/e4a/api_cmp_krokA.md`): 244 trasy GET; `TestLiveUntouched` – sha i AST `start_mode`,
 `live_autobind`, `ModeManager`, `execution/gateway.py`, ścieżek zleceń względem bazy; Guard / CSRF / sesja i licencja jak w bazie.
 
@@ -307,7 +322,10 @@ polami zmiennymi w czasie)” (`scratchpad/arch/e4a/api_cmp_krokA.md`): 244 tras
 * pamięci podręczne tras zostają stanem lokalnym (to nie usługi z konstruktorem): `_telemetry_cache` (`api/routes/sh.py:30`), `_ranker`
   (`api/wf32_routes.py:331`), `_busy` (`api/export_routes.py:18`);
 * `wf32_routes.register` wołane bezpośrednio na Runtime po `create_app` współdzieli silnik wskaźników tamtej aplikacji (w produkcji
-  `create_app` jest wołane raz; silnik deterministyczny).
+  `create_app` jest wołane raz; silnik deterministyczny);
+* zastrzeżenie dowodu: liczba 41 to wątki startowane z wątku głównego (kolejność `Thread.start` deterministyczna). Wątki startowane przez
+  wątki usług (np. `quant-task_N` z wątku `quant-core`) mają kolejność zależną od czasu, więc test ich nie porównuje; ich posortowaną listę
+  wątków żywych po 3 s porównano (baza vs worktree – identyczna) tylko jednorazowo.
 
 **Uwagi recenzji, które zostały:** docstring `ApiServices` mówi „none of them … reads a file” (`runtime.py:55-57`), a `paths.data_dir()`
 robi idempotentny `mkdir`; `_api_services` rozpoznaje Runtime przez `isinstance(rt, Runtime)` (`api/app.py:197`) – atrapa
@@ -324,7 +342,10 @@ w edycji KLIENTA; `wf32_routes` importuje `masterquo.runtime` tylko przy `api_se
 * trzy instrukcje używane przed swoim blokiem (`_research`, `nss_jobs`, `_nss_job`) → `api/routes/_shared.define` (dosłownie);
 * modele Pydantic → `api/schemas.py`; `SYMBOL_RX` → `api/routes/market.py`, `STUDIO_LAUNCH_WAIT_S` → `api/routes/studio.py`, `MEDIA_SLOTS` /
   `MAX_GIF_BYTES` → `api/routes/appearance.py`; `masterquo.api.app` re-eksportuje każdą nazwę modułu bazy (`api/app.py:20-65`);
-* strażniki I0089 / I0102 (`TestApiUsesPublicServiceInterface`) i I0087 skanują teraz `api/*.py` + `api/routes/*.py` (+ `api/schemas.py`).
+* strażniki (commit `4d1038b`): I0089 / I0102 (`TestApiUsesPublicServiceInterface._api_files`, `rglob("*.py")`) skanują teraz `api/*.py`
+  + `api/routes/*.py`; I0087 (`TestInstrumentSingleSource.test_no_literal_lists_in_group_files`) – `config.py`, `api/app.py`,
+  `api/schemas.py`, `api/deps.py`, `api/routes/*.py`, `execution/modes.py` (bez reszty `api/*`: `wf32_routes`, `export_routes`,
+  `owner_routes`, `security`, `common`; `tests/test_arch146_w2_platform_api.py:523-528`).
 
 **Dowód neutralności:**
 1. migawka tras zamrożona na bazie `7ba7ab0` (`tests/data/arch146_e4_api_routes_base.json`) – dla OWNER (522) i CLIENT (513) uporządkowana
@@ -345,7 +366,12 @@ w edycji KLIENTA; `wf32_routes` importuje `masterquo.runtime` tylko przy `api_se
 * `quant/ids.EXTRA_PRODUCERS['lab:M42_trade_pad']` wskazuje `backend/masterquo/api/app.py`, choć handler `lab_tradepad` jest w
   `api/routes/trading.py` (`quant/ids.py:111-114`, komentarz przy wpisie) – ścieżka należy do widoku porównywanego z bazą w
   `TestViewsIdenticalToBase`; poprawka razem z przesunięciem migawki widoków (nie zrobiona w Etapie 5 – zakres dokumentacji);
-* stały test `test_arch146_e4_api_split` sprawdza tylko GET bez parametrów; pełne porównanie z parametrami – jednorazowa sonda (raport wyżej).
+* stały test `test_arch146_e4_api_split` sprawdza tylko GET bez parametrów; pełne porównanie z parametrami – jednorazowa sonda (raport wyżej);
+* opis commita `cef74ea` (testy, „które czytały tekst api/app.py”, „czytają teraz źródło API” – lista bez strażników I0089 / I0102
+  i I0087) jest nieścisły i nie został poprawiony (historii się nie przepisuje): pominął dwa strażniki regresji. Między `cef74ea` a `4d1038b` (commity `cef74ea`, `3633ed8`, `b2012df`)
+  `TestApiUsesPublicServiceInterface` (I0089 / I0102) i `TestInstrumentSingleSource.test_no_literal_lists_in_group_files` (I0087)
+  przechodziły, choć nie skanowały `api/routes/*.py`, czyli 431 przeniesionych tras; naprawiono to w `4d1038b` (opis commita: „dwa
+  strażniki regresji przechodziły, ale nie widziały 436 przeniesionych handlerów”; sprawdzenie mutacją w `api/routes/trading.py`).
 
 **Uwagi recenzji, które zostały:** aliasy stałych w `api/app.py:33-35` służą tylko do importu – `mock.patch.object(api.app, "...")` nie
 działa już na handlery (czytają globalne swojego modułu `api/routes/<x>.py`; w repozytorium brak takich użyć). `ETAP2_PROJEKT.md` §3
@@ -402,7 +428,9 @@ przechodzą. To nie zmiana tras ani handlerów; poprawka należy do testu (pomij
 3. **Dokładność deklaracji (drobne uwagi recenzji):** kompletność `costs.OUTSIDE_RESOLVER` i powód wpisu `sh/replay.py`; G7 i
    `PMW-EVAL-CONTRACT-1` w rejestrze cech, `sdformer_runtime` poza skanem; filtr instrumentu i docstring `_read_jsonl` w widoku ledgerów;
    nazwy usługi blokad dla wskaźników lab / mm / MC; reguła AST drugiej tabeli aliasów; docstring `ApiServices`; `TestNoInlineGeometryLeft`
-   tylko dla 7 plików; `TestViewsIdenticalToBase` tylko dla projekcji tożsamości widoków i pomijany bez git (§4).
+   tylko dla 7 plików; `TestViewsIdenticalToBase` tylko dla projekcji tożsamości widoków i pomijany bez git (§4); korpus
+   `TestNoDeadDefinitions` z `frog_wizard_bot/` spoza paczek (§5); migawka Runtime porównuje tylko wątki startowane z wątku głównego (§7);
+   nieścisły opis commita `cef74ea` – strażniki I0089 / I0102 / I0087 do `4d1038b` bez `api/routes/*.py` (§8).
 4. **Niespójności opisu w kodzie i dokumentach, zauważone w Etapie 5 (bez zmiany kodu):** `execution/modes.py:69` i `ETAP2_PROJEKT.md` §1
    pkt 5 wskazują martwy warunek D1 jako `runtime.py:87` – dziś `runtime.py:138`; opis pola `decision.required_models` (`config.py:673-676`)
    mówi, że nowe nieznane id jest odrzucane przy zapisie, a kod tylko ostrzega i zapisuje (`config.py:791`, `:821-839`, decyzja I0440).
