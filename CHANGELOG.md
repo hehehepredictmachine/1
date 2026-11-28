@@ -13,9 +13,12 @@ Zasady:
 - LIVE, Execution Lock i `start_mode` nietknięte: tryb wykonania, `start_mode` i `live_autobind` bez zmian;
 - w ścieżce zleceń nie ma nowego zlecenia otwierającego (po stronie wejść są tylko dodatkowe odmowy przed wysłaniem). Inne wejścia niż
   dziś mogą się pojawić tylko pośrednio: przez efekt drugiego rzędu ścieżki A (selektor może wybrać i, po dzisiejszych bramkach,
-  wykonać inny ważny setup; niżej i `docs/arch146/ETAP5_RAPORT.md` §3), po retreningu i jawnej aktywacji lub promocji nowego modelu
-  albo, przy skonfigurowanym agencie, przez jego inne wejście (strefy S/R I0757, poziomy IQ I0180 / I0728): te pozycje nie zmieniają
-  reguł bramki AI, ale weta agenta w polityce VETO mogą się zmienić w obie strony (`docs/arch146/ETAP5_RAPORT.md` §2.1, §2.5).
+  wykonać inny ważny setup; niżej i `docs/arch146/ETAP5_RAPORT.md` §3), po retreningu i aktywacji nowego modelu – jawnej (Quant,
+  rodziny, TrainHub) albo wykonanej przez runner treningu (`training run` z profilem PELNY_TRENING, domyślnym: zwalidowane prognozy
+  złota i scalp A, lab według reguły runnera) – lub po promocji (legacy ML) albo, przy skonfigurowanym agencie, przez jego inne
+  wejście (strefy S/R I0757, poziomy IQ I0180 / I0728 i pole `confirmed_at` I0729, widok narzędzi z chwili oceny z blokiem
+  `after_as_of` I0756, stan migawki PMW-IND-1 zamiast READY I0186): te pozycje nie zmieniają reguł bramki AI, ale weta agenta w
+  polityce VETO mogą się zmienić w obie strony (`docs/arch146/ETAP5_RAPORT.md` §1, §2.1, §2.5, §4.4).
   Są też nowe wysyłki zamykające i modyfikujące istniejące pozycje: ponowienia I0779, I0739, I0740, I0814 (redukcja hedge CAP) i
   I0815 (reszta częściowo wykonanej nogi TP), wznowione zarządzanie planami SH po wyniku OK bez wolumenu (I0812) i zarządzanie I0745
   (`docs/arch146/ETAP5_RAPORT.md` §2.7);
@@ -27,9 +30,10 @@ Zasady:
 * **Kroki operacyjne po aktualizacji** (pełne opisy: `docs/arch146/ETAP5_RAPORT.md` §2.0). Polecenia `quant train / list / activate /
   rollback / mode`, `trainhub` i `families` (poza `import-corpus`) wymagają jawnego `--instrument` (bez niego kod 2), a
   `indicator-context`, `structure-intelligence`, `ml-scalp` i `neural-scalp` przyjmują `--asset` (domyślnie XAUUSD; `--instrument` to
-  tam błąd, kod 2). Niżej XAUUSD; dla BTC: `--instrument BTC` (quant, trainhub, families) albo `--asset BTC` (indicator-context,
-  structure-intelligence, ml-scalp, neural-scalp). `training run` trenuje domyślnie XAUUSD i BTC, więc ręczną aktywację i wybór po
-  runnerze trzeba powtórzyć z `--asset BTC`:
+  tam błąd, kod 2). Niżej XAUUSD; dla BTC: `--instrument BTC` (`quant train / list / activate / rollback`, trainhub, families) albo
+  `--asset BTC` (indicator-context, structure-intelligence, ml-scalp, neural-scalp). Wyjątek: tryb Quant (`quant mode`) jest jeden
+  dla obu instrumentów (niżej). `training run` trenuje domyślnie XAUUSD i BTC, więc ręczną aktywację i wybór po runnerze trzeba
+  powtórzyć z `--asset BTC`:
   * **Quant w ASSIST (QFENCE).** Dotyczy tylko instalacji z jawnie włączonym ASSIST; domyślnie Quant działa w SHADOW.
     * Aktywny MetaModel wytrenowany przed 1.46.1 wstrzymuje każde nowe wejście SH i ACTIVE (`QUANT_REVALIDATION_REQUIRED`), dopóki
       jego stare klucze nie znikną z `active` (rollback) po aktywacji modelu wytrenowanego przez 1.46.1 – nowy model jest zapisany pod
@@ -38,6 +42,10 @@ Zasady:
       grupę, zwykle tygodnie.
     * Do tego czasu właściciel wybiera: zostawić wstrzymanie albo przejść na SHADOW
       (`python -m masterquo quant mode SHADOW --instrument XAUUSD`).
+    * Tryb Quant (OFF / SHADOW / ASSIST) jest jeden dla obu instrumentów: `quant mode` zapisuje go w `<dane>/quant/settings.json`
+      bez klucza instrumentu, więc SHADOW i ASSIST obejmują też BTC. `--instrument` przy `quant mode ASSIST` wskazuje tylko instrument,
+      którego aktywny zwalidowany MetaModel jest sprawdzany przed zapisem; ASSIST i QFENCE działają na aktywnym instrumencie bota.
+      Modele i `active` są osobne dla każdego instrumentu.
     * Najpierw, zaraz po aktualizacji i przed `quant train`: retreningi i aktywacja producentów, których wyniki są cechami MetaModelu
       (polecenia niżej, „Zalecane retreningi”): TrainHub – każda używana paczka TH_* (I0050; w tym TH_RF, I0667), scalp A
       (I0045/I0738; runner sam aktywuje zwalidowany run) i lab (I0855; runner aktywuje tylko według swojej reguły: zwalidowany model
@@ -51,9 +59,9 @@ Zasady:
       3. tylko po udanym kroku 2: `python -m masterquo quant rollback --instrument XAUUSD --task <stary task_hash>`, powtarzać, aż
          klucz zniknie z `active`. Rollback bez nowego zwalidowanego modelu zostawia tryb ASSIST bez żadnych wstrzymań Quant (jak
          SHADOW), a przy `quant:metamodel` w `decision.required_models` – BLOCK każdego nowego wejścia (MISSING);
-      4. ewentualnie `python -m masterquo quant mode ASSIST --instrument XAUUSD --confirm`.
+      4. ewentualnie `python -m masterquo quant mode ASSIST --instrument XAUUSD --confirm` (włącza ASSIST dla obu instrumentów).
 
-      Ten sam retrening zdejmuje ostrzeżenie D21.
+      Kroki 1–3 dla BTC tak samo z `--instrument BTC`. Ten sam retrening zdejmuje ostrzeżenie D21.
   * **Kontekst wskaźników (`SCALP_INDICATOR_CONTEXT_V2`).** Stare artefakty abstynują (ABSTAIN). Retrening:
     `python -m masterquo indicator-context train --asset XAUUSD`, także przez `python -m masterquo training run --tasks indicator_context`.
     Aktywacja zawsze ręczna, bo runner jej nie robi:
@@ -87,7 +95,9 @@ Zasady:
       `families use … --use SHADOW`). Artefakt jest REAL tylko z korpusu, którego każdy wiersz ma oznaczenie REAL; wiersze
       zaimportowane przed 1.46.1 liczą się jako UNKNOWN_SOURCE, a `import-corpus` tylko dopisuje. Trzeba więc przenieść (nie usuwać)
       `<dane>/model_families/_corpus/nlp_corpus.jsonl` i zaimportować korpus z
-      `families import-corpus --file <plik> --data-kind REAL_USER_DATA` (raport §2.0 pkt 4).
+      `families import-corpus --file <plik> --data-kind REAL_USER_DATA` (raport §2.0 pkt 4). CLI `families` czyta od 1.46.1
+      `MASTERQUO_DATA_DIR` z `<root>/.env` jak bot (`15ae875`, niżej), więc te kroki działają w folderze danych bota także wtedy, gdy
+      ustawiono go tylko w `.env`.
 * **`python -m masterquo models check [--smoke] [--live S]`** + `43_MODELE_KONTROLA.bat` – jedna kontrola zdrowia wszystkich modeli z rejestru
   kanonicznego: rejestr i jego deklaracja stanu, środowisko modelu, import, smoke (trening → artefakt → predykcja → kontrakt na danych
   SYNTHETIC_TEST, w folderze tymczasowym), ścieżka na żywo (Runtime demo na symulatorze, tryb PAPER/SIGNALS sprawdzany). Brak środowiska /
@@ -201,10 +211,14 @@ Zasady:
     * sygnały i tickety ręczne koszyków CRYPTO (MANUAL_ONLY, bez zleceń MT5; I0765, I0767, I0768);
     * scalp SHADOW – efekt drugiego rzędu I0737: zablokowany kandydat nie zajmuje slotu cooldown, więc późniejszy kandydat może
       dostać READY_SHADOW (sygnał SHADOW, bez zleceń);
-    * nowe modele po retreningu i jawnej aktywacji albo promocji – zbiór wstrzymań może się zmienić w obie strony;
-    * przy skonfigurowanym agencie (klucz Anthropic) – inne wejście agenta: strefy S/R `sr_zones` (I0757) i poziomy IQ w
-      `indicator_context` (I0180, I0728). Te pozycje nie zmieniają reguł bramki AI, ale jego oceny (DISAGREE przy VETO) mogą się zmienić
-      w obie strony; bez klucza bez zmian.
+    * nowe modele po retreningu i aktywacji – jawnej (Quant, rodziny, TrainHub) albo wykonanej przez runner treningu (`training run`
+      z profilem PELNY_TRENING, domyślnym: zwalidowane prognozy złota i scalp A, lab według reguły runnera; `training/runner.py`,
+      `t_activate`) – albo po promocji (legacy ML): zbiór wstrzymań może się zmienić w obie strony;
+    * przy skonfigurowanym agencie (klucz Anthropic) – inne wejście agenta: strefy S/R `sr_zones` (I0757), poziomy IQ w
+      `indicator_context` (I0180, I0728) i pole `confirmed_at` (I0729), widok narzędzi z chwili oceny z najnowszym skanem w osobnym
+      bloku `after_as_of` (I0756, S0 w wariancie bezpiecznym) oraz stan migawki PMW-IND-1 (np. STALE) zamiast READY w
+      `get_pmw_indicators` / `get_dxy_relation` (I0186). Te pozycje nie zmieniają reguł bramki AI, ale jego oceny (DISAGREE przy VETO)
+      mogą się zmienić w obie strony; bez klucza bez zmian.
 * **Etap 4 – konsolidacja architektury bez zmiany zachowania.** 8 obszarów, 37 commitów w obszarach, do tego 2 poprawki recenzji po
   scaleniu (`505f75a`, `23cdfb2`) i 7 scaleń; golden identyczny w każdym obszarze:
   * koszty: `costs/` (PMW-COSTS-1), 6 torów decyzyjnych przez jeden resolver, inwentarz `OUTSIDE_RESOLVER`;
@@ -244,42 +258,58 @@ Zasady:
     ASSIST i w Quant), I0835 (ASSIST TSFM bez walidacji walk-forward), I0806 (optymalizator wag kompozytu badawczego na wierszach
     legacy), I0357 (cecha Quant GPR dalej strojona na każdej świecy).
   * Komponenty NO_SPEC (7) i NOT_IMPLEMENTED (CatBoost) – zgłoszone, nie implementowane: §6 raportu.
+* **CLI: `.env` także w `sh`, `mm`, `montecarlo` i `families`** (`15ae875`; błąd z 1.46.0 wykryty przy weryfikacji raportu). Te
+  cztery podpolecenia `python -m masterquo` jako jedyne obok `models` nie wczytywały `<root>/.env`. Przy `MASTERQUO_DATA_DIR`
+  ustawionym tylko w `.env` pracowały w domyślnym folderze danych zamiast w folderze bota: np. `families train` / `activate` / `use`
+  zmieniały rodziny modeli, których bot nie czyta, a `montecarlo validate` zapisywał (na danych REAL z przewagą nad bazowym także
+  aktywował) kalibrację poza folderem bota.
+  Dotyczy `31_MONTE_CARLO_WALIDACJA.bat`, `35_RODZINY_MODELI.bat`, opcji 7 i 8 w `32_CENTRUM_TRENINGU.bat` i ręcznych wywołań
+  (`44_MASTERMODELS_NATIVE.bat` woła tylko `mm export-fixtures` / `mm mathbench-export` z jawnym `--out`, bez folderu danych). Teraz
+  wczytują `.env` jak pozostałe polecenia; zmienna ustawiona w środowisku dalej wygrywa. Dane zapisane wcześniej w domyślnym folderze
+  zostają tam. `models` celowo bez `.env` (własny tymczasowy folder; przy `--live` klucz z `.env` dałby płatne wywołania agenta).
+  Bot, decyzje handlowe, LIVE i launchery bez zmian. Raport §2.9.
 * **Testy (Etap 5; wszystkie wiersze z porażkami przed poprawką i ich przyczynami: `docs/arch146/ETAP5_RAPORT.md` §8):**
   * pełne testy i `--legacy` na 1.46.1 (`eb3d217`): 3896 testów, 1 porażka (skrót OpenAPI z numerem wersji w migawce bazy; test
     poprawiony w `af2d3db`) i 1 błąd (kolizja portu 8781 z równoległym przebiegiem; po poprawce oba moduły 23/23 OK osobno), lint OK;
-    zestaw `gold_candles` pominięty (`SKIPPED_NO_CANDLE_ENV` – brak `.venv_candles`; `forecast:gold_candles` sprawdził `models check`);
     legacy: OPERATIONAL 85/85, MACRO_GUARD 287/287, M04N 96/96, OFFLINE 47/48 (`BRIDGE_TESTS.py::test_40` importuje `tkinter`, jak w
     Etapie 0);
   * repozytorium po poprawkach testów paczek (`8b88291`): 3900 testów, 0 porażek, 33 pominięte, lint OK; po `372a72c` celowane
     moduły: 58 testów OK;
+  * poprawka CLI (`15ae875`): test regresji `TestDotenvInSubcommands` przed poprawką 8 porażek, po poprawce OK; pełny zestaw 3905
+    testów, 0 porażek, 33 pominięte, lint OK;
   * rozpakowana paczka OWNER zbudowana z `8b88291` (po `6c6409e`, `8b88291`): 3900 testów, 0 porażek, 0 błędów, 60 pominiętych;
     przed poprawką 3 porażki + 4 błędy (pliki tylko z repozytorium);
   * rozpakowana paczka KLIENTA zbudowana z `8b88291`: 3862 testy, 0 porażek, 0 błędów, 119 pominiętych; przed poprawką 27 porażek +
     34 błędy (edycja klienta bez licencji, brak plików OWNER_ONLY i plików repozytorium, 1 prawdziwy błąd testu – wątki po nieudanym
     `setUp`); poprawki tylko w `tests/`;
-  * rozpakowane finalne paczki wydania z `372a72c` (`PMW_BOOTSTRAP=0 python tools/run_tests.py`): OWNER 3902 testy, 0 porażek,
-    0 błędów, 60 pominiętych (w przebiegu paczki OWNER zestaw `gold_candles` pominięty, jak wyżej); KLIENT 3864 testy, 0 porażek,
-    0 błędów, 118 pominiętych; lint OK. W paczce KLIENTA biegną i przechodzą zabezpieczenia Guard (401 / 421 / 403), kontrakt tras
-    EXECUTION (I0113) i redakcja klucza (2 z 3 testów; porównanie z `licensing/owner.KEY_HEADER` pominięte – brak `owner.py`
-    w paczce klienta); przełączanie trybu po autoryzacji pominięte (402 bez licencji – zamierzone);
-  * wcześniej: `505f75a` (po fazie 1 Etapu 4) 3864 testy, 0 porażek, 33 pominięte (zestaw `gold_candles` pominięty, jak wyżej);
-    testy API i strażników po fazie 2: 194 OK; golden replay po fazie 1 i fazie 2 Etapu 4 identyczny;
+  * rozpakowane finalne paczki wydania z `15ae875` (`PMW_BOOTSTRAP=0 python tools/run_tests.py`): OWNER 3905 testów, 0 porażek,
+    0 błędów, 60 pominiętych; KLIENT 3867 testów, 0 porażek, 0 błędów, 118 pominiętych; lint OK; w obu biegnie i przechodzi
+    `TestDotenvInSubcommands` (3 testy);
+  * rozpakowany pierwszy komplet ZIP-ów z `372a72c` (zastąpiony): OWNER 3902 testy, 0 porażek, 0 błędów, 60 pominiętych; KLIENT
+    3864 testy, 0 porażek, 0 błędów, 118 pominiętych; lint OK. W paczce KLIENTA biegną i przechodzą zabezpieczenia Guard
+    (401 / 421 / 403), kontrakt tras EXECUTION (I0113) i redakcja klucza; przełączanie trybu po autoryzacji pominięte (402 bez
+    licencji – zamierzone);
+  * poza `CHECKS.md` (raport §8, „Uzupełnienia”): w paczkach KLIENTA z redakcji klucza biegną 2 z 3 testów (porównanie z
+    `licensing/owner.KEY_HEADER` pominięte – brak `owner.py`), a zestaw `gold_candles` nie biegł w żadnym sprawdzonym przebiegu
+    `run_tests` (`SKIPPED_NO_CANDLE_ENV` – brak `.venv_candles`; ścieżkę `forecast:gold_candles` sprawdził `models check`);
+  * wcześniej: `505f75a` (po fazie 1 Etapu 4) 3864 testy, 0 porażek, 33 pominięte; testy API i strażników po fazie 2: 194 OK;
+  * golden replay po fazie 1 i fazie 2 Etapu 4 oraz na HEAD `15ae875`: identyczny;
   * `routes_inventory --check`: ZGODNE (522 trasy OWNER, 513 CLIENT); `doctor`: brak błędów krytycznych; `quant inventory`: 126
     komponentów, 126 sklasyfikowanych, brakujące 0;
-  * `migration_check` 1.46.0 → 1.46.1: 13/13 PASS (migracje bazy 27 → 29, powrót do 1.46.0 działa) w przebiegu z 09:00, przed
-    podbiciem wersji `0025646` i przed fazą 2 Etapu 4 – testowany kod zgłaszał 1.46.0; na kodzie wydania 1.46.1 do ponowienia
-    (raport §8);
+  * `migration_check` 1.46.0 → 1.46.1 na 1.46.1 (HEAD `f13e278`): 13/13 PASS – „1.46.1 startuje na kopii danych 1.46.0”, migracje
+    bazy 27 → 29 zachowane, powrót do 1.46.0 działa (na kopii zapasowej i z `config.v1.bak.json`);
   * `check_requirements_win`, `go vet` / `go test`, `tsc` i `vite build`: OK; `integration_matrix`: 28/37 (macierz archiwalna UI 1.33);
   * `models check --smoke --live 60`, przebieg końcowy (`eb3d217`): DZIAŁA 115, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1,
     BŁĄD 0 (`docs/arch146/etap5/models_check_smoke_live.*`); wcześniejsze przebiegi wykryły 2 błędy samego narzędzia smoke:
     `analysis:montecarlo` (`bd0d842`) i `lab:TREE` (`33a18bc`).
-* **Paczki 1.46.1** (z `372a72c`; każda „weryfikacja OK”, `verify_release --all` OK dla wszystkich 4; testy po rozpakowaniu
-  paczek OWNER i KLIENTA – wyżej):
-  `Apollo23_1_46_1.zip` (SHA256 `aa3cf6849915635a4d41aff0ba8c83df7f4f658fd2f43774eaf70802cef8ab1f`),
-  `Apollo23_KLIENT_1_46_1.zip` (`c2e78c6590117214dccae7863cb74f0a68655d37e239d135b3054a8bde75f5fe`),
-  `Apollo23_DESKTOP_1_46_1.zip` (`de1764ec4ca2831c3ddf12662021d6f6e4521b9d21f288aeeac2d4d20e3c4649`),
-  `Apollo23_DESKTOP_KLIENT_1_46_1.zip` (`2e6c290d7dc1d2bb6203468e9fecc9db12b0e01cf7415d2558b060efeb642f5b`); liczby plików i rozmiary:
-  raport §8.
+* **Paczki 1.46.1** – finalne, zbudowane z `15ae875` (commit `309c5a7`; każda „weryfikacja OK”, `verify_release --all` OK dla
+  wszystkich 4; testy po rozpakowaniu paczek OWNER i KLIENTA – wyżej):
+  `Apollo23_1_46_1.zip` (SHA256 `0849f0a7951c8c029887b1cf06addf34aec7885fe61293eaa5cd0dbf0bf741b2`),
+  `Apollo23_KLIENT_1_46_1.zip` (`8924c023886d1947d090e2e2781ecda067c335e17c42d79479b92454763febc2`),
+  `Apollo23_DESKTOP_1_46_1.zip` (`32f5f1e2492595ca2fd45b3ae3091dbb47d59b7c67a60cc160d289d6b78d8cb2`),
+  `Apollo23_DESKTOP_KLIENT_1_46_1.zip` (`bc4bcb7dbc0948066c4ddf2e4b9a6d1a9f4b3e2b4a229d8918e97ad167768ac9`); liczby plików i rozmiary:
+  raport §8. Pierwszy komplet z `372a72c` (commit `f13e278`; SHA256 `aa3cf684…`, `c2e78c65…`, `de1764ec…`, `2e6c290d…`) zastąpiono
+  po poprawce `.env` w CLI.
 
 ## 1.46.0 – Apollo23: audyt całego kodu, naprawy z testami regresji, eksportery danych
 

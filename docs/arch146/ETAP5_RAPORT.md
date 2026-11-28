@@ -5,10 +5,11 @@ Gałąź `claude/architektura-modele-146`, wersja **1.46.1**, stan na 2026-11-28
   zgłoszeniach (`items.json`), triażu (`triage_all.json`), werdyktach sceptyka bezpieczeństwa (`safety_verdicts.json`), statusie fali 2
   (`wave2_final_status.json`), wynikach Etapu 4 (`etap4_phase1_results.json`, `etap4_phase2_results.json`) i `git show eb3d217`;
 - fala 2a / 2b (§1), zmiana golden ścieżki A (§3, z `golden_path_A_change.md`), porównanie API (§5, I0086, z `api_cmp_krokB.md`),
-  wyniki kontroli (§8, z `CHECKS.md`; z zapisów przebiegów: pole `gold_candles` w JSON `run_tests`, a dla finalnej paczki OWNER,
-  której JSON zniknął, log `pkgf_owner_tests.log`; wersja kodu w `migration_check.log`; pominięty test `TestExportRedactsOwnerKey`
-  w `pkgf_client_tests.log`; liczby wpisów paczek – `zipfile.ZipFile(...).namelist()` na `release/*_1_46_1.zip`), opisy obszarów
-  Etapu 4 (§7, z `etap4_*_results.json`) oraz liczby z drzewa git (wersje legacy ML, fallbacki I0119, handlery API, linie stosu
+  wyniki kontroli (§8: akapit o środowisku, tabela i akapit NIEZWERYFIKOWANY to kopia `CHECKS.md`; „Uzupełnienia spoza `CHECKS.md`” –
+  z zapisów przebiegów: pole `gold_candles` w JSON `run_tests`, a tam, gdzie JSON zniknął, logi `full_run.log`, `pkgf_*_tests.log` i
+  `pkgf2_*_tests.log`; pominięty test `TestExportRedactsOwnerKey` w `pkgf_client_tests.log` i `pkgf2_client_tests.log`; liczby wpisów
+  paczek i manifestów – `zipfile.ZipFile(...)` na `release/*_1_46_1.zip`; SHA256 – `sha256sum` i bloby git w `309c5a7` i `f13e278`),
+  opisy obszarów Etapu 4 (§7, z `etap4_*_results.json`) oraz liczby z drzewa git (wersje legacy ML, fallbacki I0119, handlery API, linie stosu
   wykresów, źródło ATR kandydata SH) – skrypt `etap5_numbers_r4.py`; długość
   `create_app` i liczba tras `@app.*` w `api/app.py` na kolejnych rewizjach (AST) – skrypt `r6_create_app.py`;
 - commity Etapu 4 poza listami obszarów i scalenia (§1, §7) – `git log --format='%h %p|%s' | grep 'Etap 4'` bez `0dabc99` (fala 2b),
@@ -17,7 +18,8 @@ Gałąź `claude/architektura-modele-146`, wersja **1.46.1**, stan na 2026-11-28
   (bez cyfry po nim, żeby nie łapać S01–S12);
 - zmiany statusów modeli (§8) – tabela główna `ETAP3_MODELE.md` (126 id) porównana z
   `git show eb3d217:docs/arch146/etap5/models_check_smoke_live.json` (126 wierszy);
-- polecenia kroków operacyjnych (§2.0) – sprawdzone w kodzie (`training/runner.py`, CLI modułów, `trainhub/pipeline.py`) i w `--help`;
+- polecenia kroków operacyjnych (§2.0) – sprawdzone w kodzie (`training/runner.py`, CLI modułów, `trainhub/pipeline.py`,
+  `quant/service.py`, `__main__.py`) i w `--help`;
 - decyzje fali 1 – `ETAP2_PROJEKT.md` §7 i `git log` gałęzi (commity „D<n>”, wycofania D13 i D22);
 - komponenty NOT_IMPLEMENTED i NO_SPEC (§6) – `docs/quant/INVENTORY.json`.
 
@@ -46,7 +48,7 @@ Klasy bezpieczeństwa z triażu:
 | Fala 1 | Decyzje D1–D23. **16 wdrożonych**: D1 tylko opisowo, D4 i D5 tylko wariant zaostrzający (D5: odmowa aktywacji i rollbacku przy roli ASSIST zamiast obniżenia roli do SHADOW z wariantu (b); ASSIST zapisany wcześniej zostaje, status pokazuje pole `assist_gate_violation`; `a4d4192`), D11 opisowo, D14 wariant (c), pozostałe (D6–D10, D12, D17, D18, D20, D21, D23) w wariancie (b). **2 wycofane jako S0**: D13 (commit `5c679ab`) i D22 (`772450a`; w triażu S2, klasę S0 nadał przegląd przy scaleniu fali 1). **5 bez zmian w kodzie**: D2 i D3 (S0, do decyzji), D15 (środowisko), D16 (z założenia bez zmian), D19 (informacja). |
 | Fala 2 | 31 grup, **479 pozycji**: 474 pozycje OPEN z triażu oraz P001–P004 i QFENCE dodane w trakcie fali. Fala 2a: 14 grup, 186 pozycji. Fala 2b (obszar chroniony i pliki fali 1): 17 grup, 293 pozycje. |
 | Etap 4 | 8 obszarów konsolidacji (faza 1: koszty, cechy i ledgery, trening, producenci, cykl i martwy kod, DQ; faza 2: composition root, routery API): 37 commitów w obszarach, do tego 2 poprawki recenzji po scaleniu spoza obszarów (`505f75a`, `23cdfb2`, obie zmieniają kod), 7 scaleń i poprawka testu podziału API po podbiciu wersji (`af2d3db`, tylko testy, wykonana w Etapie 5) – razem 47 commitów „Etap 4” w `git log`. Golden identyczny w każdym obszarze. 49 punktów `not_done` opisanych z powodem (§7). |
-| 5 | Kontrole końcowe (§8), poprawki testów (`af2d3db` – skrót OpenAPI po podbiciu wersji; `6c6409e`, `8b88291`, `372a72c` – testy w rozpakowanych paczkach; wszystkie tylko `tests/`), 4 paczki wydania 1.46.1 (§8), dokumentacja, ten raport, CHANGELOG 1.46.1. |
+| 5 | Kontrole końcowe (§8), poprawki testów (`af2d3db` – skrót OpenAPI po podbiciu wersji; `6c6409e`, `8b88291`, `372a72c` – testy w rozpakowanych paczkach; wszystkie tylko `tests/`), poprawka CLI `15ae875` (`.env` także w podpoleceniach `sh`, `mm`, `montecarlo` i `families`; §2.9), 4 paczki wydania 1.46.1 (finalne z `15ae875`, commit `309c5a7`; pierwszy komplet z `372a72c`, commit `f13e278`, zastąpiony; §8), dokumentacja, ten raport, CHANGELOG 1.46.1. |
 
 **Fala 2 według statusu i klasy (final_safety)**
 
@@ -78,11 +80,21 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   (np. I0725, I0782, I0783). Inne wejścia niż dziś mogą się pojawić tylko pośrednio:
   - przez efekt drugiego rzędu ścieżki A (§2.1, §3): selektor może wybrać inny ważny setup, który przechodzi dzisiejsze bramki. Jedna
     z nich, weto AI w domyślnej polityce VETO, ma znany błąd z bazy przy przełączeniu wyboru (§3, §5);
-  - po retreningu i aktywacji (Quant, rodziny, TrainHub: jawnej) albo promocji (legacy ML) nowego modelu, który może zmienić zbiór
-    wstrzymań w obie strony (§2.3, §2.4);
-  - przy skonfigurowanym agencie (klucz Anthropic): agent dostaje inne wejście – strefy S/R `sr_zones` (I0757, §2.1) i poziomy IQ w
-    `indicator_context` (I0180, I0728, §2.5). Te pozycje nie zmieniają reguł bramki AI, ale w polityce VETO jego oceny (DISAGREE), a
-    więc weta wejść ścieżki A, mogą się zmienić w obie strony.
+  - po retreningu nowego modelu, który może zmienić zbiór wstrzymań w obie strony (§2.3, §2.4), i jego aktywacji: jawnej (Quant,
+    rodziny, TrainHub), wykonanej przez runner treningu (`training run` z profilem PELNY_TRENING, domyślnym: zwalidowane prognozy złota
+    i scalp A, lab według reguły z §2.0 pkt 4; `training/runner.py`, `t_activate`) albo po promocji (legacy ML, reguły promocji
+    rejestru ML, także w runnerze);
+  - przy skonfigurowanym agencie (klucz Anthropic): agent dostaje inne wejście:
+    - strefy S/R `sr_zones` (I0757, §2.1);
+    - poziomy IQ w `indicator_context` (I0180, I0728) i pole `confirmed_at` (I0729) (§2.5);
+    - widok narzędzi z chwili oceny, z najnowszym skanem w osobnym bloku `after_as_of` na początku odpowiedzi
+      (`get_walls_and_patterns`, `get_structure_intelligence`; I0756 – S0 w wariancie bezpiecznym, §4.4). Dotąd główną treścią
+      `get_walls_and_patterns` był najnowszy skan;
+    - stan migawki PMW-IND-1 (np. STALE) zamiast READY w `get_pmw_indicators` i `get_dxy_relation` (I0186, S1; `agent/tools.py`,
+      `_fresh_mark`).
+
+    Te pozycje nie zmieniają reguł bramki AI, ale w polityce VETO jego oceny (DISAGREE), a więc weta wejść ścieżki A, mogą się zmienić
+    w obie strony.
 - Przy istniejących pozycjach są nowe wysyłki zamykające i modyfikujące (§2.7):
   - ponawiane wyjście czasowe (I0779);
   - dosyłanie akcji zarządzania, których terminal nie dostał (I0739);
@@ -100,7 +112,8 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
 **Golden.** Golden replay jest identyczny z bazą poza jedną opisaną zmianą ścieżki A (§3):
 - fala 2, grupa `strategies_analysis`: I0750 i I0752 (tracker) oraz w małym stopniu I0749;
 - Etap 4 w każdym obszarze: identyczny względem stanu po falach napraw (`final_wave_cf5d941`);
-- Etap 5: replay po fazie 1 (`280b6f1`) i po fazie 2 (`082575f`) identyczny (§8).
+- Etap 5: replay po fazie 1 (`280b6f1`), po fazie 2 (`082575f`) i na HEAD `15ae875`, z którego zbudowano finalne paczki, identyczny
+  (§8).
 
 ## 2. Zmiany zachowania (S2) – co bot robi inaczej
 
@@ -108,7 +121,8 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
 
 Polecenia niżej są dla XAUUSD. Instrument podaje się w dwóch formach:
 - `--instrument XAUUSD|BTC` – `quant`, `trainhub` i `families` (poza `families import-corpus`); bez niego `quant train / list /
-  activate / rollback / mode`, `trainhub` i `families` kończą się kodem 2;
+  activate / rollback / mode`, `trainhub` i `families` kończą się kodem 2. Przy `quant mode` instrument nie rozdziela trybów: tryb
+  Quant jest jeden dla obu instrumentów (pkt 1);
 - `--asset XAUUSD|BTC` (domyślnie XAUUSD) – `indicator-context`, `structure-intelligence`, `ml-scalp` i `neural-scalp`
   (`extind/cli.py`, `lab/structure_cli.py`, `ml/scalp_cli.py`, `lab/nss_cli.py`); `--instrument` jest tam błędem argparse (kod 2).
 
@@ -137,7 +151,20 @@ z `--instrument BTC`.
      Do tego czasu `quant train` odpowiada `INSUFFICIENT_EVIDENCE`, co według kodu trwa zwykle tygodnie.
    - **Decyzja właściciela na ten czas:**
      - zostawić ASSIST, czyli wstrzymanie wszystkich nowych wejść SH/ACTIVE;
-     - albo przejść na SHADOW: `python -m masterquo quant mode SHADOW --instrument XAUUSD`. To zdejmuje wstrzymania Quant.
+     - albo przejść na SHADOW: `python -m masterquo quant mode SHADOW --instrument XAUUSD`. To zdejmuje wstrzymania Quant na obu
+       instrumentach (niżej).
+   - **Tryb Quant jest jeden dla obu instrumentów.** `quant mode` zapisuje OFF / SHADOW / ASSIST w jednym pliku
+     `<dane>/quant/settings.json`, bez klucza instrumentu (`quant/service.py`: `qdir`, `set_mode`). `--instrument` przy
+     `quant mode ASSIST` wskazuje tylko instrument, którego aktywny zwalidowany MetaModel jest sprawdzany przed zapisem i dla którego
+     wypisywane jest ostrzeżenie QFENCE; zapisane przy tym pole `assist.models` pokazuje tylko status. `assist_active()` i
+     `fence_entry()` liczą na aktywnym instrumencie bota (`rt.sh.instrument()`, czyli `assets.active` z konfiguracji). Skutki:
+     - `quant mode SHADOW --instrument XAUUSD` przełącza na SHADOW także BTC. Nie da się trzymać BTC w ASSIST, a XAUUSD w SHADOW;
+     - `quant mode ASSIST --instrument XAUUSD --confirm` włącza ASSIST także dla BTC. Gdy bot działa na BTC, a tam aktywny jest
+       zwalidowany MetaModel sprzed tej wersji, działa QFENCE (zaostrzenie). Bez zwalidowanego modelu BTC ASSIST nic tam nie robi
+       (`assist_active()` daje fałsz).
+
+     Modele i wskaźnik `active` są natomiast osobne dla każdego instrumentu (`<dane>/quant/models/<INSTRUMENT>/`,
+     `quant/metamodel.py`, `root`, `pointer`).
    - **Najpierw, zaraz po aktualizacji i przed `quant train`: retreningi producentów zasilających Quant** (polecenia: pkt 4). Wyniki
      producentów są kolumnami MetaModelu: `quant/features.py` buduje `fc:<id>:<zadanie>:<TF>:edge` z każdego rekordu READY typu
      CLASS_PROBABILITIES oraz `:score` / `:score_x_side` z typu SCORE. Dotyczy to:
@@ -171,9 +198,11 @@ z `--instrument BTC`.
         zapisany jako ASSIST, ale `assist_active()` daje fałsz (`quant/service.py`), więc koordynator nie dostaje żadnego wpisu Quant –
         znikają wszystkie wstrzymania Quant, nie tylko QFENCE (jak SHADOW). Przy `quant:metamodel` w `decision.required_models` brak
         wpisu daje MISSING, czyli BLOCK każdego nowego wejścia;
-     5. przy powrocie z SHADOW: `python -m masterquo quant mode ASSIST --instrument XAUUSD --confirm`.
+     5. przy powrocie z SHADOW: `python -m masterquo quant mode ASSIST --instrument XAUUSD --confirm`. To włącza ASSIST dla obu
+        instrumentów („Tryb Quant jest jeden” wyżej).
 
-     Dla BTC tak samo z `--instrument BTC`. Ten sam retrening usuwa ostrzeżenie D21 („wymaga retreningu/rewalidacji”).
+     Kroki 1–4 (`train`, `list`, `activate`, `rollback`) dla BTC tak samo z `--instrument BTC`. Krok 5 i `quant mode SHADOW` nie mają
+     wersji dla jednego instrumentu. Ten sam retrening usuwa ostrzeżenie D21 („wymaga retreningu/rewalidacji”).
 2. **Kontekst wskaźników `indicator_context` (schemat `SCALP_INDICATOR_CONTEXT_V2`; I0163, I0164, I0168, I0180, I0784).** Stare artefakty
    abstynują (`ABSTAIN`), co jest obserwacją SHADOW, nigdy bramką.
    - Retrening: `python -m masterquo indicator-context train --asset XAUUSD` albo
@@ -240,6 +269,9 @@ z `--instrument BTC`.
    - **NLP_SENTIMENT** – `data_kind` z pochodzenia korpusu (I0470):
      `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`, potem
      `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`.
+     - **Folder danych.** Od 1.46.1 CLI `families` wczytuje `<root>/.env` jak bot (poprawka `15ae875`, §2.9). Przy
+       `MASTERQUO_DATA_DIR` ustawionym tylko w `.env` polecenia `families` z tego punktu (i `35_RODZINY_MODELI.bat`) pracują więc w
+       folderze danych bota, a `<dane>` niżej to ten folder. W 1.46.0 CLI `families` brał wtedy domyślny folder danych.
      - **Roli ASSIST ta rodzina nie dostaje w żadnym przypadku.** NLP_SENTIMENT ma typ wyniku NLP_SENTIMENT i odbiorcę tylko na panelu
        (`RECEIVERS = ("PANEL:news_sentiment",)`, `modelhub/families/nlp.py`), więc nie ma odbiorcy roli ASSIST
        (`ASSIST_EFFECT` zna tylko CLASS_PROBABILITIES i VOLATILITY, `assist_effect` daje `NONE`; `modelhub/families/service.py`).
@@ -590,6 +622,29 @@ z `--instrument BTC`.
 
 - **P001, P002, P003, P004** – komunikaty weryfikacji manifestu TSFM (rozmiar przypięty, git blob sha1), podpowiedź hosta CDN w
   instalatorze Kronos, katalog wag TabICL jak w instalatorze. **Neutralne** dla decyzji.
+- **CLI: `.env` także w `sh`, `mm`, `montecarlo` i `families` (`15ae875`, Etap 5; spoza triażu, błąd wykryty przy weryfikacji raportu;
+  tak samo było w 1.46.0).** Zmienia, w którym folderze danych pracują te narzędzia offline:
+  - **Dotąd:** w `__main__.main()` te cztery podpolecenia jako jedyne obok `models` nie wołały `_load_dotenv()`. Przy
+    `MASTERQUO_DATA_DIR` ustawionym tylko w `<root>/.env` (opcja z `.env.example`), a nie w środowisku, pracowały w domyślnym folderze
+    danych (`paths.data_dir()`: `<root>/data` albo folder danych aplikacji Windows), a bot – w folderze z `.env`. Na przykład
+    `families train` / `activate` / `use` / `import-corpus` zmieniały rodziny modeli i korpus NLP, których bot nie czyta,
+    `montecarlo validate` zapisywał run i rejestr kalibracji Monte Carlo w `<domyślny folder>/montecarlo/<instrument>` (aktywował ją
+    tylko na danych REAL_USER_DATA z przewagą nad modelem bazowym, `montecarlo/validate.py`, `save`), `sh train` zapisywał raport
+    walidacji SH w `<domyślny folder>/sh/validation`, a `mm train / status / rollback` używały artefaktów master models z domyślnego
+    folderu (`mm/artifacts.py`, `mq_instruments.root("mm", …)`).
+  - **Kogo dotyczy:** launchery `31_MONTE_CARLO_WALIDACJA.bat` (`montecarlo validate`) i `35_RODZINY_MODELI.bat`
+    (`families train-all`), opcje 7 i 8 w `32_CENTRUM_TRENINGU.bat` (`families list`, `families train-all`) oraz ręczne wywołania
+    `python -m masterquo sh | mm | montecarlo | families …`. `44_MASTERMODELS_NATIVE.bat` też woła `mm`, ale tylko `mm export-fixtures`
+    i `mm mathbench-export` z jawnym `--out` – te dwa polecenia folderu danych nie używają (`mm/fixtures.py`, `mm/mathbench.py`), więc
+    tam zmiana nie ma skutku.
+  - **Teraz:** wczytują `.env` jak pozostałe polecenia. Z pliku brane są tylko nazwy z `secrets_store.DOTENV_VARS` (ANTHROPIC_API_KEY,
+    ANTHROPIC_MODEL, MASTERQUO_DATA_DIR, FRED_API_KEY, TELEGRAM_BOT_TOKEN), a zmienna ustawiona już w środowisku dalej wygrywa. Po
+    aktualizacji te polecenia widzą folder bota. Modele rodzin, kalibracje Monte Carlo i raporty SH zapisane wcześniej przez nie w
+    domyślnym folderze zostają tam i nie są przenoszone.
+  - **Bez zmian:** `models` (`models check`, `43_MODELE_KONTROLA.bat`) celowo dalej bez `.env` – pracuje na własnym tymczasowym
+    folderze danych, a przy `--live` klucz Anthropic z `.env` dałby płatne wywołania agenta silnika demo (komentarz przy gałęzi
+    `models` w `__main__.py`). Bot, decyzje handlowe, LIVE, nazwy poleceń i launchery bez zmian.
+  - Test regresji `TestDotenvInSubcommands`: przed poprawką 8 porażek, po poprawce OK (§8). **Neutralne** dla decyzji bota.
 
 ## 3. Zmiana golden ścieżki A
 
@@ -741,7 +796,7 @@ Fala 2 ma 16 takich pozycji: 14 NAPRAWIONYCH i 2 JUŻ_NAPRAWIONE. Do tego dochod
 | I0718 | `setup_flags` (DATA_INCOMPLETE), `setup_components_basis`, `setup_score_measured` – tylko informacyjnie | zmiana `setup_score` koszyka (ranking, SH, `ctx:heuristic_score`) |
 | I0744 | poniedziałkowy `last_traded_day_range` jako dodatkowa przeszkoda TP pakietu | zmiana wejść detekcji (`prev_day_range`, `prev_session_profile`) |
 | I0748 | `unmanaged_plans`, log `PLANS_OTHER_SYMBOL`, pole `sh_open_plans_warning` | zarządzanie planami innego symbolu (mogłoby wysłać OPEN_HEDGE) |
-| I0756 | narzędzia agenta zwracają widok z chwili oceny i osobny blok `after_as_of` (NEWER_DATA_AVAILABLE) | wstrzymywanie albo podmiana danych |
+| I0756 | narzędzia agenta zwracają widok z chwili oceny i osobny blok `after_as_of` (NEWER_DATA_AVAILABLE). Zmienia wejście agenta (jak I0757, §2.1): przy skonfigurowanym agencie i polityce VETO jego oceny, a więc weta, mogą się zmienić w obie strony (§1) | wstrzymywanie albo podmiana danych |
 | I0774 | wejście HEDGING rezerwuje 2 miejsca w czasie wysyłania | przekazanie zarezerwowanego miejsca nodze hedge |
 | I0864 | REQUIRED TSFM z niepełnym pasmem: STALE / NOT_CONFIRMING | pierwotny plan (`neutral_band=None` znosił wszystkie wiersze TSFM) |
 | I0867 | ostrzeżenie `BUDGET_NOT_ENFORCEABLE_UNKNOWN_PRICE`, `cost_status` w `last_run_meta` | egzekwowanie budżetu dla modelu bez ceny (przy VETO zamieniłoby weta w AI_NO_VETO) |
@@ -833,83 +888,99 @@ spoza obszarów, obie zmieniające kod, i 1 poprawka testu z Etapu 5:
 
 ## 8. Wyniki kontroli (z CHECKS.md)
 
-**Środowisko kontroli:**
-- kontener Linux (Python 3.13.18, `/home/user/venv`), symulator MT5 (FakeMT5);
-- brak terminala MT5 i Windows, brak klucza Anthropic;
-- kontrole wykonano w sobotę, gdy symulator jest zamknięty na weekend, dlatego kontrole z rynkiem uruchomiono z
-  `MQ_FAKE_MARKET_ALWAYS_OPEN=1` (opisane w narzędziach).
+Źródło: `CHECKS.md` w stanie końcowym. Akapit o środowisku, tabela (22 wiersze w tej samej kolejności) i akapit NIEZWERYFIKOWANY pod
+nią są jego kopią. Jedyna zmiana zapisu: w wierszu „Poprawka CLI” ujęto w znaczniki kodu `__main__.py` i `<root>/.env`, bo Markdown
+pokazałby `__main__` jako pogrubione „main”, a `<root>` potraktowałby jak znacznik HTML i ukrył. Niczego spoza `CHECKS.md` nie
+dopisano do tych trzech części; uzupełnienia z zapisów przebiegów i z plików są osobno, w „Uzupełnieniach spoza CHECKS.md”.
 
-Wiersze tabeli przepisują `CHECKS.md`. Poza dopiskami o zestawie `gold_candles` (zastrzeżenie niżej) różnią się od niego dwa
-miejsca, oba z zapisów samych przebiegów:
-- wiersz `migration_check` celowo różni się od `CHECKS.md`: `CHECKS.md` nadal opisuje ten przebieg jako „1.46.1 startuje na kopii
-  danych 1.46.0”, a log przebiegu ma „1.46.0 startuje na kopii danych 1.46.0”, bo przebieg był na kodzie sprzed podbicia wersji
-  (szczegóły w wierszu). Źródło i ten raport zgodzą się dopiero po poprawce wiersza w `CHECKS.md` albo po nowym przebiegu na kodzie
-  1.46.1;
-- w ostatnim wierszu przy `TestExportRedactsOwnerKey` dopisano z `pkgf_client_tests.log`, że w paczce klienta biegną 2 z 3 testów.
-
-Zastrzeżenie, którego `CHECKS.md` nie podaje: pełne przebiegi `run_tests` nie objęły zestawu `gold_candles` (`tests/gold_candles`,
-osobny interpreter `.venv_candles`), bo w środowisku testów nie było `.venv_candles` (`tools/run_tests.py`, `run_candles`):
-- repozytorium: zachowane zapisy `testy_offline_505f75a.json` i `testy_offline_20261128T123610Z.json` mają
-  `gold_candles.status = SKIPPED_NO_CANDLE_ENV`;
-- finalna paczka OWNER: zapis JSON tego przebiegu (`testy_offline_20261128T163223Z.json`, ścieżka na końcu `pkgf_owner_tests.log`)
-  zniknął razem z rozpakowaną paczką (katalog `pkgf_owner` usunięty). Dowodem jest log przebiegu `pkgf_owner_tests.log`:
-  `run_candles` wypisuje wiersz „[candles]” tylko wtedy, gdy zestaw naprawdę biegnie (także przy przekroczeniu czasu), a jedyny taki
-  wiersz w logu pochodzi z atrapy testu `test_candles_timeout_is_reported`; między „OK (skipped=60)” a „[lint] OK” nie ma żadnego
-  wyjścia zestawu `gold_candles`.
-
-Ścieżkę techniczną `forecast:gold_candles` (trening → artefakt → predykcja → kontrakt, ścieżka na żywo; dane SYNTHETIC_TEST)
-sprawdził `models check` z `.venv_candles` z `env_all.sh`: DZIAŁA. Zestawu testów `tests/gold_candles` to nie zastępuje.
+Środowisko: kontener Linux (Python 3.13.18 /home/user/venv), symulator MT5 (FakeMT5), brak terminala MT5 / Windows, brak klucza
+Anthropic. Dziś sobota – symulator zamknięty w weekend, dlatego kontrole z rynkiem z MQ_FAKE_MARKET_ALWAYS_OPEN=1 (opisane w narzędziach).
 
 | Kontrola | Polecenie | Wynik |
 |---|---|---|
-| Pełne testy offline (stan po Etapie 4 faza 1, `505f75a`) | `python tools/run_tests.py` | 3864 testy, 0 porażek, 33 pominięte, lint OK („WSZYSTKIE TESTY OFFLINE ZALICZONE”); zestaw `gold_candles` pominięty (`SKIPPED_NO_CANDLE_ENV` – brak `.venv_candles`) |
-| Golden replay po fazie 1 (`280b6f1`) i fazie 2 (`082575f`) | `tools/golden_run.py replay` + `compare` z `final_wave_cf5d941` | identyczne (`replay_A_strategies`, `replay_B_pack_summary`, `replay_B_pack_report`) |
-| Testy API + strażniki po fazie 2 | celowane (`test_arch146_e4_*`, architecture, tools_cli, platform_misc, platform_api, wf32) | 194 OK |
+| Pełne testy offline (stan po Etapie 4 faza 1, 505f75a) | `python tools/run_tests.py` | 3864 testy, 0 porażek, 33 pominięte, lint OK („WSZYSTKIE TESTY OFFLINE ZALICZONE”) |
+| Golden replay po fazie 1 (280b6f1) i fazie 2 (082575f) | `tools/golden_run.py replay` + `compare` z final_wave_cf5d941 | identyczne (replay_A_strategies, replay_B_pack_summary, replay_B_pack_report) |
+| Testy API + strażniki po fazie 2 | celowane (test_arch146_e4_*, architecture, tools_cli, platform_misc, platform_api, wf32) | 194 OK |
 | routes_inventory | `python tools/routes_inventory.py --check` | ZGODNE (522 trasy OWNER, 513 CLIENT) |
-| doctor | `python -m masterquo doctor` (tymczasowy katalog danych) | BRAK BŁĘDÓW KRYTYCZNYCH; uwagi środowiskowe: Linux, brak pakietu MetaTrader5 (tylko Windows), brak klucza Anthropic, model Claude nieustawiony |
+| doctor | `python -m masterquo doctor` (tymczasowy katalog danych) | BRAK BŁĘDÓW KRYTYCZNYCH; UWAGI środowiskowe: Linux, brak pakietu MetaTrader5 (tylko Windows), brak klucza Anthropic, model Claude nieustawiony |
 | quant inventory | `python -m masterquo quant inventory` | 126 komponentów, 126 sklasyfikowanych, z adapterem 58, NOT_APPLICABLE uzasadnione 60, brakujące 0; operacyjnie gotowe 0, zwalidowane 0 (świeża instalacja bez treningu – poprawny stan) |
-| migration_check (1.46.0 → 1.46.1) | `MQ_FAKE_MARKET_ALWAYS_OPEN=1 python tools/migration_check.py --old-ref ee5888a` | 13/13 PASS w przebiegu z 2026-11-28 09:00 (`migration_check.log`, 09:00:15): konfiguracja zachowana, strefy odtworzone, migracje bazy 27 → 29 zachowane, powrót do 1.46.0 działa (na kopii zapasowej i z `config.v1.bak.json`). **Przebieg był przed podbiciem wersji `0025646` (11:19) i przed fazą 2 Etapu 4** (pierwszy jej commit `3dc336e` jest z 09:23): narzędzie wpisuje wersję nowego kodu (`version_of(ROOT)` w `tools/migration_check.py`), a log ma „1.46.0 startuje na kopii danych 1.46.0”, czyli testowany kod zgłaszał jeszcze 1.46.0. Od `505f75a` (ostatni commit przed 09:00) do `372a72c` (źródło paczek wydania) 7 commitów zmieniło `backend/masterquo` (46 plików, +5295 / −4078; m.in. `3dc336e`, `cef74ea`, `23cdfb2`, `0025646`). `CHECKS.md` opisuje ten przebieg jako „1.46.1 startuje na kopii danych 1.46.0”. Na kodzie wydania 1.46.1 przebiegu nie ma – do ponowienia (`MQ_FAKE_MARKET_ALWAYS_OPEN=1 python tools/migration_check.py --old-ref ee5888a` na HEAD 1.46.1; oczekiwane „1.46.1 startuje na kopii danych 1.46.0”) |
+| migration_check (1.46.0 → 1.46.1) | `MQ_FAKE_MARKET_ALWAYS_OPEN=1 python tools/migration_check.py --old-ref ee5888a` | **na 1.46.1 (HEAD f13e278, log scratchpad/migration_check_1461.log): 13/13 PASS** – „1.46.1 startuje na kopii danych 1.46.0 – 1.46.1”, stan bez sekcji licencji, konfiguracja zachowana (aktywa, mapowanie, port), strefy z 1.46.0 odtworzone, API licencji usunięte (404), migracje bazy 27 → 29 zachowane, powrót: 1.46.0 działa na kopii zapasowej i na danych po 1.46.1 z przywróconą config.v1.bak.json. Wcześniejszy przebieg (09:00, log scratchpad/migration_check.log, przed podbiciem wersji 0025646) był 1.46.0 → 1.46.0 (13/13 PASS) – wcześniejsze brzmienie tego wiersza („1.46.1 startuje”) było błędne i zostało zastąpione |
 | check_requirements_win | `python tools/check_requirements_win.py` | OK (wszystkie pliki requirements, cp312 i cp313) |
 | Go (desktop) | `go vet ./...`, `go test ./...` | OK |
-| Frontend | `npx tsc --noEmit`, `npm run build` (vite) | OK; `frontend/dist` przebudowany i zacommitowany |
+| Frontend | `npx tsc --noEmit`, `npm run build` (vite) | OK; frontend/dist przebudowany i zacommitowany |
 | integration_matrix | `python tools/integration_matrix.py --check` | 28/37 – brakujące to wyłącznie strony/testy UI 1.33 usunięte przy przebudowie interfejsu 1.42 (macierz archiwalna, opisane w narzędziu) |
-| models check (smoke + live 60 s, środowiska modeli i oficjalne wagi) | `python -m masterquo models check --smoke --live 60` (`env_all.sh`) | **końcowy (`eb3d217`): DZIAŁA 115, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, BŁĄD 0** (`docs/arch146/etap5/models_check_smoke_live.json` / `.md`). Wcześniejsze przebiegi wykryły 2 błędy samego narzędzia smoke (nie modeli): `analysis:montecarlo` – smoke sprzed wariantu opisowego D11 (poprawka `bd0d842`); `lab:TREE` – `float(p or -1)` traktował `raw_score` 0.0 jak brak (poprawka `33a18bc`, test `TestSmokeZeroIsAValue`) |
-| Pełne testy + `--legacy` na 1.46.1 (`eb3d217`) | `python tools/run_tests.py --legacy` | główny zestaw 3896 testów: **1 porażka** – skrót OpenAPI z numerem wersji w migawce bazy (podbicie 1.46.0 → 1.46.1; test poprawiony w `af2d3db`: skrót bez `info.version` i osobno wersja == `APP_VERSION`) i **1 błąd** – kolizja portu 8781 (równoległy przebieg testów paczki – błąd organizacji kontroli); po poprawce oba moduły (`test_arch146_e4_api_split`, `test_wf32_api`) 23/23 OK osobno; lint OK; zestaw `gold_candles` pominięty (`SKIPPED_NO_CANDLE_ENV` – brak `.venv_candles`). Legacy: OPERATIONAL 85/85, MACRO_GUARD 287/287, M04N 96/96, OFFLINE 47/48 – jedyny błąd `vendor/legacy_core/BRIDGE_TESTS.py::test_40` importuje `tkinter` (brak w Pythonie tego Linuksa), identycznie jak w Etapie 0; kod `vendor/` bez zmian |
-| Testy offline w rozpakowanej paczce OWNER (bez `.git`) | `python tools/run_tests.py` w `Apollo23_1_46_1.zip` | **przed poprawką:** 3899 testów, **3 porażki + 4 błędy** – wszystkie: pliki tylko z repozytorium (`tools/research/`, `archive/`, `update_charts/`, `git ls-files`). **Po poprawce** (`6c6409e`, `8b88291` – wspólne warunki pominięcia w `tests/_env.py`: `CLIENT_EDITION`, `OWNER_FILES`, `GIT_REPO`, `repo_only`; paczka zbudowana z `8b88291`): 3900 testów, 0 porażek, 0 błędów, 60 pominiętych (+8 pominięć: 4 `tools/research`, 2 git, 1 `archive`, 1 `update_charts`), lint OK, „WSZYSTKIE TESTY OFFLINE ZALICZONE” |
-| Testy offline w rozpakowanej paczce KLIENTA (bez `.git`, bez plików OWNER, licencja zablokowana) | `python tools/run_tests.py` w `Apollo23_KLIENT_1_46_1.zip` | **przed poprawką:** 3862 testy, **27 porażek + 34 błędy** (deterministyczne – drugi osobny przebieg identyczny): API klienta bez licencji odpowiada 402 (zamierzone), brak plików OWNER, brak plików repozytorium; ten sam problem miała paczka klienta 1.46.0 (`run_tests` nie znał edycji klienta). Klasyfikacja 61 unikalnych porażek: 33 edycja KLIENTA bez licencji (402 z Guard `api/app.py`, silnik czeka na aktywację `runtime.py`, ekran licencji `LicenseGate.tsx`), 20 brak plików OWNER_ONLY, 7 pliki tylko z repozytorium, **1 prawdziwy błąd** – nieudany `setUp` `TestExecuteRouteSignalsPaper` zostawiał działające wątki `mt5-bridge` / `mt5-worker`, które zawyżały `tracemalloc` w `test_streaming_memory_bounded` (85 MB przy limicie ok. 34 MB; poprawka `8b88291`: `addCleanup` + test regresji). **Po poprawce** (paczka z `8b88291`): 3862 testy, 0 porażek, 0 błędów, 119 pominiętych, lint OK, „WSZYSTKIE TESTY OFFLINE ZALICZONE”. Recenzja niezależna: 0 uwag blokujących / poważnych, 4 drobne – wprowadzone w `372a72c`, żeby zabezpieczenia Guard, kontrakt tras EXECUTION I0113 i redakcja klucza biegły także w paczce klienta. Te gałęzie testów biegną tylko bez plików OWNER (`OWNER_FILES = False`, `tests/_env.py`); celowane moduły po `372a72c` (wiersz niżej) biegły w repozytorium, gdzie `licensing/owner.py` jest, a wykonał je dopiero przebieg finalnej paczki KLIENTA z `372a72c` (ostatni wiersz tabeli). Kod produkcyjny, LIVE, licencja, Guard i edycje bez zmian (diff tylko `tests/`) |
-| Repozytorium po poprawkach testów paczek (`8b88291`) | `python tools/run_tests.py` | 3900 testów, 0 porażek, 33 pominięte – lista pominiętych identyczna jak przed zmianą (33 = 33); lint OK; ruff na zmienionych plikach 54 → 53 uwagi, 0 nowych. Po uwagach recenzji (`372a72c`) celowane moduły `test_app_process`, `test_arch146_w2_tools_cli`, `test_audit_146_d_misc_5`: 58 testów OK |
-| Testy offline w rozpakowanych paczkach wydania 1.46.1 (finalne ZIP-y z `372a72c`, bez `.git`, po kolei) | `PMW_BOOTSTRAP=0 python tools/run_tests.py` w `Apollo23_1_46_1.zip`, potem w `Apollo23_KLIENT_1_46_1.zip` | **OWNER: 3902 testy, 0 porażek, 0 błędów, 60 pominiętych; KLIENT: 3864 testy, 0 porażek, 0 błędów, 118 pominiętych**; oba „WSZYSTKIE TESTY OFFLINE ZALICZONE”, lint OK; w przebiegu paczki OWNER zestaw `gold_candles` pominięty (log bez wyjścia „[candles]” zestawu; zapis JSON przebiegu zniknął – zastrzeżenie nad tabelą). W paczce KLIENTA biegną (i przechodzą) `test_02_security` (Guard: 401 / 421 / 403), `TestExecutionRoutesGuarded` (I0113, atrapa edycji CLIENT) i `TestExportRedactsOwnerKey` (2 z 3 testów; porównanie z `licensing/owner.KEY_HEADER` pominięte – brak `owner.py` w paczce klienta, `pkgf_client_tests.log`; `CHECKS.md` tego nie podaje); przełączanie trybu po autoryzacji pominięte (402 bez licencji – zamierzone) |
+| models check (smoke + live 60 s, środowiska modeli i oficjalne wagi) | `python -m masterquo models check --smoke --live 60` (env_all.sh) | **końcowy (eb3d217): DZIAŁA 115, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, BŁĄD 0** (docs/arch146/etap5/models_check_smoke_live.json/.md). Wcześniejsze przebiegi wykryły 2 błędy samego narzędzia smoke (nie modeli): analysis:montecarlo – smoke sprzed wariantu opisowego D11 (bd0d842); lab:TREE – `float(p or -1)` traktował raw_score 0.0 jak brak (33a18bc, test TestSmokeZeroIsAValue) |
+| Pełne testy + `--legacy` na 1.46.1 (eb3d217) | `python tools/run_tests.py --legacy` | główny zestaw 3896 testów: 1 porażka – skrót OpenAPI z numerem wersji w migawce bazy (podbicie 1.46.0→1.46.1; test poprawiony af2d3db: skrót bez info.version + osobno wersja == APP_VERSION) i 1 błąd kolizji portu 8781 (równoległy przebieg paczki – mój błąd organizacji; po poprawce oba moduły 23/23 OK osobno); lint OK; legacy: OPERATIONAL 85/85, MACRO_GUARD 287/287, M04N 96/96, OFFLINE 47/48 – jedyny błąd `vendor/legacy_core/BRIDGE_TESTS.py::test_40` importuje `tkinter` (brak w Pythonie tego Linuksa) – identycznie jak w Etapie 0, kod `vendor/` bez zmian |
+| Testy offline w rozpakowanej paczce OWNER (bez .git) | `python tools/run_tests.py` w Apollo23_1_46_1.zip | przed poprawką: 3899 testów, 3 porażki + 4 błędy – wszystkie: pliki tylko z repozytorium (tools/research/, archive/, update_charts/, `git ls-files`); po poprawce (6c6409e, 8b88291 – wspólne warunki pominięcia w tests/_env.py: CLIENT_EDITION, OWNER_FILES, GIT_REPO, repo_only; paczka zbudowana z 8b88291): **3900 testów, 0 porażek, 0 błędów, 60 pominiętych** (+8 pominięć: 4 tools/research, 2 git, 1 archive, 1 update_charts), lint OK, „WSZYSTKIE TESTY OFFLINE ZALICZONE” |
+| Testy offline w rozpakowanej paczce KLIENTA (bez .git, bez plików OWNER, licencja zablokowana) | `python tools/run_tests.py` w Apollo23_KLIENT_1_46_1.zip | przed poprawką: 3862 testy, 27 porażek + 34 błędy (deterministyczne – drugi osobny przebieg identyczny): API klienta bez licencji odpowiada 402 (zamierzone), brak plików OWNER, brak plików repozytorium; ten sam problem miała paczka klienta 1.46.0 (run_tests nie znał edycji klienta); klasyfikacja 61 unikalnych porażek: 33 edycja KLIENTA bez licencji (402 z Guard api/app.py, silnik czeka na aktywację runtime.py, ekran licencji LicenseGate.tsx), 20 brak plików OWNER_ONLY, 7 pliki tylko z repozytorium, **1 prawdziwy błąd** – nieudany setUp TestExecuteRouteSignalsPaper zostawiał działające wątki mt5-bridge / mt5-worker, które zawyżały tracemalloc w test_streaming_memory_bounded (85 MB przy limicie ~34 MB; poprawka 8b88291: addCleanup + test regresji); po poprawce (paczka z 8b88291): **3862 testy, 0 porażek, 0 błędów, 119 pominiętych**, lint OK, „WSZYSTKIE TESTY OFFLINE ZALICZONE”; recenzja niezależna: 0 uwag blokujących/poważnych, 4 drobne – wprowadzone w 372a72c (zabezpieczenia Guard, kontrakt tras EXECUTION I0113 i redakcja klucza biegną także w paczce klienta). Kod produkcyjny, LIVE, licencja, Guard i edycje bez zmian (diff tylko tests/) |
+| Repozytorium po poprawkach testów paczek (8b88291) | `python tools/run_tests.py` | 3900 testów, 0 porażek, 33 pominięte – lista pominiętych identyczna jak przed zmianą (33 = 33); lint OK; ruff na zmienionych plikach 54 → 53 uwagi, 0 nowych; po uwagach recenzji (372a72c) celowane moduły test_app_process, test_arch146_w2_tools_cli, test_audit_146_d_misc_5: 58 testów OK |
+| Poprawka CLI: .env w podpoleceniach sh, mm, montecarlo, families (15ae875) | celowane + `python tools/run_tests.py` (worktree) | Błąd wykryty przy weryfikacji raportu: te 4 gałęzie `__main__.py` nie wołały _load_dotenv() – przy MASTERQUO_DATA_DIR w `<root>/.env` launchery 31_MONTE_CARLO_WALIDACJA.bat, 35_RODZINY_MODELI.bat, 44_MASTERMODELS_NATIVE.bat pracowały w domyślnym folderze danych zamiast w folderze bota. „models” celowo bez .env (check ustawia własny tymczasowy MASTERQUO_DATA_DIR; przy --live Runtime demo używa prawdziwego SecretStore – klucz Anthropic z .env oznaczałby płatne wywołania agenta). Test regresji TestDotenvInSubcommands: przed poprawką 8 porażek, po poprawce OK; pełny zestaw 3905 testów, 0 porażek, 33 pominięte, lint OK; niezależna recenzja: 0 uwag. Decyzje handlowe, LIVE, nazwy poleceń i launchery bez zmian |
+| Golden replay na HEAD 15ae875 | `tools/golden_run.py replay` + `compare` z final_wave_cf5d941 | identyczne (replay_A_strategies, replay_B_pack_summary, replay_B_pack_report) |
+| Paczki wydania 1.46.1 (finalne, z 15ae875) | `tools/build_release.py`, `--edition client`, `tools/build_desktop.py`, `--edition client` | 4 paczki, każda „weryfikacja OK (ścieżki, manifest, sekrety, plik .sha256)”: Apollo23_1_46_1.zip (1827 plików, 74 972 650 B, SHA256 0849f0a7951c8c029887b1cf06addf34aec7885fe61293eaa5cd0dbf0bf741b2), Apollo23_KLIENT_1_46_1.zip (1820 plików, 74 939 209 B, 8924c023886d1947d090e2e2781ecda067c335e17c42d79479b92454763febc2), Apollo23_DESKTOP_1_46_1.zip (2896 plików, 95 390 772 B, 32f5f1e2492595ca2fd45b3ae3091dbb47d59b7c67a60cc160d289d6b78d8cb2), Apollo23_DESKTOP_KLIENT_1_46_1.zip (2889 plików, 95 357 002 B, bc4bcb7dbc0948066c4ddf2e4b9a6d1a9f4b3e2b4a229d8918e97ad167768ac9). Liczba plików paczek DESKTOP = wpisy MANIFEST_DESKTOP_SHA256.txt (bez wiersza nagłówka; sam plik manifestu nie jest wpisany). Zasoby exe (desktop/rsrc_windows_amd64.syso, wersja 1.46.1.0) odświeżone przez go-winres przy pierwszej budowie (e0d2e85). Pierwszy komplet ZIP-ów 1.46.1 (z 372a72c, commit f13e278: aa3cf684…, c2e78c65…, de1764ec…, 2e6c290d…) zastąpiony po poprawce .env w CLI |
+| verify_release | `python tools/verify_release.py --all` | OK dla wszystkich 4 finalnych paczek 1.46.1 (paczka klienta: bez plików OWNER_ONLY, ze znacznikiem licensing/_edition.py) |
+| Testy offline w rozpakowanych paczkach wydania 1.46.1 (pierwszy komplet ZIP-ów z 372a72c, bez .git, po kolei) | `PMW_BOOTSTRAP=0 python tools/run_tests.py` w Apollo23_1_46_1.zip, potem w Apollo23_KLIENT_1_46_1.zip | **OWNER: 3902 testy, 0 porażek, 0 błędów, 60 pominiętych; KLIENT: 3864 testy, 0 porażek, 0 błędów, 118 pominiętych**; oba „WSZYSTKIE TESTY OFFLINE ZALICZONE”, lint OK; w paczce KLIENTA biegną (i przechodzą) test_02_security (Guard: 401/421/403), TestExecutionRoutesGuarded (I0113, atrapa edycji CLIENT) i TestExportRedactsOwnerKey; przełączanie trybu po autoryzacji pominięte (402 bez licencji – zamierzone) |
+| Testy offline w rozpakowanych FINALNYCH paczkach 1.46.1 (ZIP-y z 15ae875, bez .git, po kolei) | `PMW_BOOTSTRAP=0 python tools/run_tests.py` w Apollo23_1_46_1.zip, potem w Apollo23_KLIENT_1_46_1.zip | **OWNER: 3905 testów, 0 porażek, 0 błędów, 60 pominiętych; KLIENT: 3867 testów, 0 porażek, 0 błędów, 118 pominiętych**; oba „WSZYSTKIE TESTY OFFLINE ZALICZONE”, lint OK; w obu paczkach biegnie (i przechodzi) nowy TestDotenvInSubcommands (3 testy) |
 
-Wiersze „Testy offline w rozpakowanej paczce OWNER / KLIENTA” dotyczą paczek zbudowanych z `8b88291` (z nich wynikły poprawki
-testów). Finalne paczki wydania z `372a72c`, opisane niżej, sprawdza ostatni wiersz tabeli.
+NIEZWERYFIKOWANY (nie da się tutaj): agent:claude (brak klucza Anthropic – kontrakt sprawdzony, wywołanie API nie), extind:IQ_GOLD_GANN i
+extind:IQ_STAR_LINES (natywne wskaźniki MQL5 Market – tylko terminal MT5 na Windows z licencją; sprawdzona strona bota na kopercie
+syntetycznej). Względem Etapu 3: BŁĄD → DZIAŁA: rule:news, family:TS_ARIMA, TS_SARIMAX, VOL_GARCH, MICROSTRUCTURE, KALMAN_LS, BREAKOUT,
+SEQ_LSTM, SEQ_GRU, NLP_SENTIMENT; NIEZWERYFIKOWANY → DZIAŁA: kronos:Kronos-small, tsfm:chronos2, granite_ttm, tirex2, quant:tabicl_v2.
+„DZIAŁA” = ścieżka techniczna (trening → artefakt → predykcja → kontrakt, ścieżka na żywo) na danych SYNTHETIC_TEST – nie jakość modelu.
 
-**Paczki wydania 1.46.1** (z `372a72c`; `tools/build_release.py`, `tools/build_release.py --edition client`,
-`tools/build_desktop.py`, `tools/build_desktop.py --edition client`; potem `python tools/verify_release.py --all`). 4 paczki, każda
-„weryfikacja OK (ścieżki, manifest, sekrety, plik .sha256)”, a `verify_release --all` OK dla wszystkich 4 (paczka klienta: bez plików
-OWNER_ONLY, ze znacznikiem `licensing/_edition.py`). Liczby plików są takie, jak wypisały narzędzia budowy, a te liczą inaczej:
-`build_release.py` – wszystkie wpisy zip, `build_desktop.py` – wiersze `MANIFEST_DESKTOP_SHA256.txt`, bez tego pliku:
-- `Apollo23_1_46_1.zip` – 1827 plików, 74 971 352 B, SHA256 `aa3cf6849915635a4d41aff0ba8c83df7f4f658fd2f43774eaf70802cef8ab1f`;
-- `Apollo23_KLIENT_1_46_1.zip` – 1820 plików, 74 937 914 B, SHA256 `c2e78c6590117214dccae7863cb74f0a68655d37e239d135b3054a8bde75f5fe`;
-- `Apollo23_DESKTOP_1_46_1.zip` – 2896 plików (wpisy w `MANIFEST_DESKTOP_SHA256.txt`; zip ma 2897 wpisów razem z tym plikiem),
-  95 389 497 B, SHA256 `de1764ec4ca2831c3ddf12662021d6f6e4521b9d21f288aeeac2d4d20e3c4649`;
-- `Apollo23_DESKTOP_KLIENT_1_46_1.zip` – 2889 plików (wpisy w `MANIFEST_DESKTOP_SHA256.txt`; zip ma 2890 wpisów razem z tym
-  plikiem), 95 355 722 B, SHA256 `2e6c290d7dc1d2bb6203468e9fecc9db12b0e01cf7415d2558b060efeb642f5b`.
+### Uzupełnienia spoza CHECKS.md
 
-go-winres odświeżył zasoby exe (`desktop/rsrc_windows_amd64.syso`, wersja 1.46.1.0).
+Każdy punkt podaje swoje źródło.
 
-**NIEZWERYFIKOWANE (nie da się tego sprawdzić w tym środowisku):**
-- `agent:claude` – brak klucza Anthropic; kontrakt sprawdzony, wywołanie API nie;
-- `extind:IQ_GOLD_GANN` i `extind:IQ_STAR_LINES` – natywne wskaźniki MQL5 Market działają tylko w terminalu MT5 na Windows z licencją;
-  strona bota sprawdzona na kopercie syntetycznej.
+1. **Które paczki sprawdzają które wiersze** (`CHECKS.md` i `git log`):
+   - wyniki „po poprawce” w wierszach „Testy offline w rozpakowanej paczce OWNER / KLIENTA” dotyczą paczek zbudowanych z `8b88291`
+     (z tych przebiegów wynikły poprawki testów);
+   - pierwszy komplet ZIP-ów wydania zbudowano z `372a72c` (commit `f13e278`). Po poprawce CLI `15ae875` zastąpił go komplet finalny
+     (commit `309c5a7`);
+   - `git diff --stat f13e278 15ae875` obejmuje tylko `backend/masterquo/__main__.py` (wywołanie `_load_dotenv()` w gałęziach `sh`,
+     `mm`, `montecarlo` i `families` w `main()` oraz komentarz przy gałęzi `models`) i `tests/test_arch146_w2_tools_cli.py`.
+2. **`migration_check` a kod finalnych paczek.** Przebieg 13/13 na 1.46.1 był na HEAD `f13e278` (`migration_check_1461.log`, 17:55).
+   Od `15ae875` różni go tylko zmiana z punktu 1. `tools/migration_check.py` uruchamia wyłącznie `masterquo serve --demo` i
+   `masterquo stop`, a tych poleceń poprawka nie zmienia: wspólna ścieżka argparse wczytywała `.env` już wcześniej.
+3. **Zestaw `gold_candles` w `run_tests` nie biegł w żadnym przebiegu, którego zapis sprawdzono.** `tools/run_tests.py` (`run_candles`)
+   uruchamia `tests/gold_candles` osobnym interpreterem `.venv_candles`. Bez niego zapisuje `SKIPPED_NO_CANDLE_ENV`, a wiersz
+   „[candles]” wypisuje tylko wtedy, gdy zestaw naprawdę biegnie (także przy przekroczeniu czasu):
+   - repozytorium `505f75a` i `eb3d217`: JSON `testy_offline_505f75a.json` i `testy_offline_20261128T123610Z.json` mają
+     `gold_candles.status = SKIPPED_NO_CANDLE_ENV`;
+   - `15ae875` (`full_run.log`), pierwszy komplet ZIP-ów z `372a72c` (`pkgf_owner_tests.log`, `pkgf_client_tests.log`) i finalne
+     paczki z `15ae875` (`pkgf2_owner_tests.log`, `pkgf2_client_tests.log`): zapisy JSON zniknęły razem z katalogami przebiegów. W
+     każdym z tych pięciu logów wiersz „[lint] OK” następuje bezpośrednio po „OK (skipped=…)”, a jedyny wiersz z „[candles]” pochodzi
+     z atrapy testu `test_candles_timeout_is_reported`;
+   - przebiegów z `8b88291` pod tym kątem nie sprawdzano.
 
-**Zmiany statusów względem Etapu 3** (tabela główna `ETAP3_MODELE.md` wobec przebiegu końcowego `eb3d217`, 126 id po obu stronach):
-- BŁĄD → DZIAŁA (11): `rule:news`, `family:TS_ARIMA`, `TS_SARIMAX`, `VOL_GARCH`, `MICROSTRUCTURE`, `KALMAN_LS`, `BREAKOUT`, `SEQ_LSTM`,
-  `SEQ_GRU`, `NLP_SENTIMENT` (te 10 wymienia CHECKS.md) oraz `analysis:montecarlo` (w `ETAP3_MODELE.md` BŁĄD – naprawa = D11);
-- NIEZWERYFIKOWANY → DZIAŁA (5): `kronos:Kronos-small`, `tsfm:chronos2`, `granite_ttm`, `tirex2`, `quant:tabicl_v2`;
-- NAPRAWIONY → DZIAŁA (4): `flow:markov3`, `mm:ste_flownet_ret`, `research:sdformerflow`, `si:MQ_MINIROCKET_RIDGE_V2`. Podsumowanie
-  Etapu 3 liczy je już jako DZIAŁA (99 = 95 DZIAŁA + 4 NAPRAWIONY).
+   Ścieżkę techniczną `forecast:gold_candles` (trening → artefakt → predykcja → kontrakt, ścieżka na żywo; dane SYNTHETIC_TEST)
+   sprawdził `models check` z `.venv_candles` z `env_all.sh`: DZIAŁA (`models_check_smoke_live.json`, `eb3d217`). Zestawu testów
+   `tests/gold_candles` to nie zastępuje.
+4. **`TestExportRedactsOwnerKey` w paczkach KLIENTA: biegną 2 z 3 testów.** `test_key_header_matches_owner_module` (porównanie z
+   `licensing/owner.KEY_HEADER`) jest pominięty, bo paczka klienta nie ma `owner.py` (`pkgf_client_tests.log`,
+   `pkgf2_client_tests.log`). W paczkach OWNER biegną 3 z 3 (`pkgf_owner_tests.log`, `pkgf2_owner_tests.log`).
+5. **Gałęzie testów edycji KLIENTA z `372a72c`** biegną tylko bez plików OWNER (`OWNER_FILES = False`, `tests/_env.py`). Celowane moduły
+   po `372a72c` (wiersz „Repozytorium po poprawkach testów paczek”) biegły w repozytorium, gdzie `licensing/owner.py` jest. Te gałęzie
+   wykonały więc dopiero przebiegi rozpakowanych paczek KLIENTA: z pierwszego kompletu ZIP-ów i z kompletu finalnego.
+6. **Paczki – sprawdzenie plików** (`zipfile` i `sha256sum` na `release/*_1_46_1.zip`, bloby git):
+   - wpisy zip: `Apollo23_1_46_1.zip` 1827, `Apollo23_KLIENT_1_46_1.zip` 1820, `Apollo23_DESKTOP_1_46_1.zip` 2897,
+     `Apollo23_DESKTOP_KLIENT_1_46_1.zip` 2890. `build_release.py` wypisuje liczbę wszystkich wpisów zip, a `build_desktop.py` liczbę
+     wpisów `MANIFEST_DESKTOP_SHA256.txt` (2896 / 2889). Ten plik ma o jeden wiersz więcej (nagłówek), a sam nie jest w nim wpisany;
+   - rozmiary i SHA256 finalnych paczek zgadzają się z `CHECKS.md`, z plikami `.sha256` i z blobami git w `309c5a7`. W tych ZIP-ach
+     `backend/masterquo/__main__.py` jest w wersji z `15ae875`, a `desktop/rsrc_windows_amd64.syso` w wersji z `e0d2e85`;
+   - zastąpiony pierwszy komplet (bloby git w `f13e278`):
+     - `Apollo23_1_46_1.zip` – 74 971 352 B, SHA256 `aa3cf6849915635a4d41aff0ba8c83df7f4f658fd2f43774eaf70802cef8ab1f`;
+     - `Apollo23_KLIENT_1_46_1.zip` – 74 937 914 B, SHA256 `c2e78c6590117214dccae7863cb74f0a68655d37e239d135b3054a8bde75f5fe`;
+     - `Apollo23_DESKTOP_1_46_1.zip` – 95 389 497 B, SHA256 `de1764ec4ca2831c3ddf12662021d6f6e4521b9d21f288aeeac2d4d20e3c4649`;
+     - `Apollo23_DESKTOP_KLIENT_1_46_1.zip` – 95 355 722 B, SHA256
+       `2e6c290d7dc1d2bb6203468e9fecc9db12b0e01cf7415d2558b060efeb642f5b`.
+7. **Zmiany statusów modeli względem Etapu 3** (tabela główna `ETAP3_MODELE.md` wobec `models_check_smoke_live.json` z `eb3d217`,
+   126 id po obu stronach):
+   - BŁĄD → DZIAŁA (11): dziesięć wymienionych w `CHECKS.md` oraz `analysis:montecarlo` (w `ETAP3_MODELE.md` BŁĄD – naprawa = D11);
+   - NIEZWERYFIKOWANY → DZIAŁA (5): te same co w `CHECKS.md`;
+   - NAPRAWIONY → DZIAŁA (4): `flow:markov3`, `mm:ste_flownet_ret`, `research:sdformerflow`, `si:MQ_MINIROCKET_RIDGE_V2`.
 
-Rachunek: 99 + 11 + 5 = 115. Pozostałe statusy bez zmian.
-
-„DZIAŁA” oznacza, że działa ścieżka techniczna (trening → artefakt → predykcja → kontrakt, ścieżka na żywo) na danych SYNTHETIC_TEST.
-Nie mówi nic o jakości modelu.
+   Etap 3 miał DZIAŁA 95 i NAPRAWIONY 4, razem 99. Rachunek: 99 + 11 + 5 = 115. Pozostałe statusy bez zmian.
+8. **Launchery w wierszu „Poprawka CLI”** (sprawdzone w plikach `.bat` i w kodzie, §2.9). `44_MASTERMODELS_NATIVE.bat` woła tylko
+   `mm export-fixtures` i `mm mathbench-export` z jawnym `--out`; te polecenia nie używają folderu danych (`mm/fixtures.py`,
+   `mm/mathbench.py`), więc dla tego launchera poprawka nie zmienia wyniku. Tego samego błędu dotyczyły natomiast opcje 7 i 8 w
+   `32_CENTRUM_TRENINGU.bat` (`families list`, `families train-all`), których `CHECKS.md` nie wymienia.
