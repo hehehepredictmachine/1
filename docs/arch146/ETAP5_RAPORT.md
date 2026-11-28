@@ -5,8 +5,9 @@ Gałąź `claude/architektura-modele-146`, wersja **1.46.1**, stan na 2026-11-28
   zgłoszeniach (`items.json`), triażu (`triage_all.json`), werdyktach sceptyka bezpieczeństwa (`safety_verdicts.json`), statusie fali 2
   (`wave2_final_status.json`), wynikach Etapu 4 (`etap4_phase1_results.json`, `etap4_phase2_results.json`) i `git show eb3d217`;
 - fala 2a / 2b (§1), zmiana golden ścieżki A (§3, z `golden_path_A_change.md`), porównanie API (§5, I0086, z `api_cmp_krokB.md`),
-  wyniki kontroli (§8, z `CHECKS.md`; dwa zastrzeżenia z zapisów przebiegów: pole `gold_candles` w JSON `run_tests` i wersja kodu w
-  `migration_check.log`; liczby wpisów paczek – `zipfile.ZipFile(...).namelist()` na `release/*_1_46_1.zip`), opisy obszarów
+  wyniki kontroli (§8, z `CHECKS.md`; z zapisów przebiegów: pole `gold_candles` w JSON `run_tests`, a dla finalnej paczki OWNER,
+  której JSON zniknął, log `pkgf_owner_tests.log`; wersja kodu w `migration_check.log`; pominięty test `TestExportRedactsOwnerKey`
+  w `pkgf_client_tests.log`; liczby wpisów paczek – `zipfile.ZipFile(...).namelist()` na `release/*_1_46_1.zip`), opisy obszarów
   Etapu 4 (§7, z `etap4_*_results.json`) oraz liczby z drzewa git (wersje legacy ML, fallbacki I0119, handlery API, linie stosu
   wykresów, źródło ATR kandydata SH) – skrypt `etap5_numbers_r4.py`; długość
   `create_app` i liczba tras `@app.*` w `api/app.py` na kolejnych rewizjach (AST) – skrypt `r6_create_app.py`;
@@ -78,7 +79,10 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   - przez efekt drugiego rzędu ścieżki A (§2.1, §3): selektor może wybrać inny ważny setup, który przechodzi dzisiejsze bramki. Jedna
     z nich, weto AI w domyślnej polityce VETO, ma znany błąd z bazy przy przełączeniu wyboru (§3, §5);
   - po retreningu i aktywacji (Quant, rodziny, TrainHub: jawnej) albo promocji (legacy ML) nowego modelu, który może zmienić zbiór
-    wstrzymań w obie strony (§2.3, §2.4).
+    wstrzymań w obie strony (§2.3, §2.4);
+  - przy skonfigurowanym agencie (klucz Anthropic): agent dostaje inne wejście – strefy S/R `sr_zones` (I0757, §2.1) i poziomy IQ w
+    `indicator_context` (I0180, I0728, §2.5). Te pozycje nie zmieniają reguł bramki AI, ale w polityce VETO jego oceny (DISAGREE), a
+    więc weta wejść ścieżki A, mogą się zmienić w obie strony.
 - Przy istniejących pozycjach są nowe wysyłki zamykające i modyfikujące (§2.7):
   - ponawiane wyjście czasowe (I0779);
   - dosyłanie akcji zarządzania, których terminal nie dostał (I0739);
@@ -101,6 +105,17 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
 ## 2. Zmiany zachowania (S2) – co bot robi inaczej
 
 ### 2.0 Kroki operacyjne po aktualizacji (najpierw)
+
+Polecenia niżej są dla XAUUSD. Instrument podaje się w dwóch formach:
+- `--instrument XAUUSD|BTC` – `quant`, `trainhub` i `families` (poza `families import-corpus`); bez niego `quant train / list /
+  activate / rollback / mode`, `trainhub` i `families` kończą się kodem 2;
+- `--asset XAUUSD|BTC` (domyślnie XAUUSD) – `indicator-context`, `structure-intelligence`, `ml-scalp` i `neural-scalp`
+  (`extind/cli.py`, `lab/structure_cli.py`, `ml/scalp_cli.py`, `lab/nss_cli.py`); `--instrument` jest tam błędem argparse (kod 2).
+
+`training run` trenuje domyślnie oba instrumenty (`--instruments XAUUSD,BTC`, `training/cli.py`). Ręczną aktywację i wybór po
+runnerze z pkt 2–4 (`indicator-context activate`, `structure-intelligence select`, `ml-scalp select`, `neural-scalp select`) trzeba
+więc powtórzyć dla BTC z `--asset BTC`. `trainhub` i `families` nie są zadaniami runnera: trening i aktywację powtarza się dla BTC
+z `--instrument BTC`.
 
 1. **Quant w ASSIST: QFENCE, D21, FEAT-3/FEAT-4.** Dotyczy tylko instalacji, w których Quant jawnie przełączono na ASSIST. Domyślny
    tryb to `SHADOW`.
@@ -129,14 +144,18 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
      - TrainHub – każdej używanej paczki TH_* (I0050: nowe etykiety; TH_BASELINE nie jest cechą Quant, I0642), w tym TH_RF (I0667).
        Samo `trainhub train` trenuje TH_BASELINE, TH_LOGREG i TH_HGB. TH_RF trenuje się tylko z `--models TH_RF` albo z profilem,
        który go obejmuje: `--profile research` / `--profile full` (obejmuje go też `--profile smoke`, ale to test techniczny: 1 punkt
-       siatki, 2 foldy). `trainhub train` nigdy nie aktywuje, więc potem ręcznie `trainhub activate`;
+       siatki, 2 foldy). W profilu TH_RF jest pomijany, gdy wcześniejsze modele wyczerpią budżet czasu, więc pewniejsze jest
+       `--models …,TH_RF` (pkt 4). `trainhub train` nigdy nie aktywuje, więc potem ręcznie `trainhub activate`;
      - scalp A (I0045, I0738) – `training run --tasks scalp_A` sam aktywuje run zwalidowany;
-     - lab (I0855) – `training run --tasks lab` sam aktywuje nowe modele lab.
+     - lab (I0855) – `training run --tasks lab` aktywuje nowy model lab tylko według reguły runnera: zwalidowany (rola `shadow`)
+       zawsze, niezwalidowany (`research`) tylko wtedy, gdy aktywny model rodziny nie jest zwalidowany; inaczej zostaje dotychczasowy
+       (pkt 4, „Lab”).
 
      Wiersze FEAT-4 zapisane przed aktywacją nowych paczek mają w kolumnach `fc:*` wyniki starych paczek i trafią do treningu. Ledger
      zapisuje wiersz przy każdym trybie innym niż OFF (`quant/service.py`), a `quant train` (`train_from_ledger`) wybiera wiersze tylko
      po grupie zadania, wersji cech i rodzaju danych, nie po czasie aktywacji producenta. Retreningi uruchomione dopiero po
-     `quant train` zmieniłyby na żywo wejście świeżo wytrenowanego MetaModelu (runner sam aktywuje scalp A i lab).
+     `quant train` zmieniłyby na żywo wejście świeżo wytrenowanego MetaModelu (runner aktywuje scalp A i lab według swoich reguł,
+     pkt 4).
    - **Wyjście z QFENCE** (szczegóły: `docs/quant/ROLLBACK.md`). Po aktywacji nowych paczek producentów odczekać, aż w
      `training_evidence.groups[].missing` (`quant status`) będzie 0, potem:
      1. `python -m masterquo quant train --instrument XAUUSD`;
@@ -190,7 +209,11 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
      - TH_RF: `python -m masterquo trainhub train --instrument XAUUSD --models TH_RF` (lista po przecinku, np.
        `--models TH_LOGREG,TH_HGB,TH_RF`) albo `--profile research` / `--profile full`. Oba profile obejmują TH_RF i pozostałe modele
        tabelaryczne, z budżetem czasu 1 h / 6 h. `--profile smoke` też obejmuje TH_RF, ale to test techniczny (1 punkt siatki,
-       2 foldy, `trainhub/pipeline.py`, `PROFILES`).
+       2 foldy, budżet 600 s; `trainhub/pipeline.py`, `PROFILES`).
+     - Budżet profilu jest sprawdzany przed każdym kolejnym modelem (`stage_train`). W profilach research / full TH_RF trenuje się
+       po TH_BASELINE, TH_LOGREG, TH_HGB i TH_XGB. Gdy one zużyją budżet, kolejne modele są pomijane (`pominięto TH_RF: budżet czasu
+       profilu … wyczerpany`, `trainhub/cli.py`) i nowej paczki TH_RF nie ma. Pewniejsze jest więc `--models …,TH_RF` bez profilu –
+       wtedy budżetu czasu nie ma (`DEFAULTS` nie ma `time_budget_s`).
      - `trainhub train` nigdy nie aktywuje. Klucz i wersję paczki podaje `python -m masterquo trainhub list --instrument XAUUSD`
        (`model_key` = `<model>_<base_tf>_H<horyzont>`, przy ustawieniach domyślnych `TH_RF_M5_H6`). Potem ręcznie, dla każdej używanej
        paczki: `python -m masterquo trainhub activate --instrument XAUUSD --model-key <KEY> --version <V>`.
@@ -206,30 +229,44 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
        `python -m masterquo neural-scalp select --asset XAUUSD --run <RUN> --role OBSERVE|SHADOW_GATE`. Bez tego w użyciu zostają
        dotychczasowe modele.
      - Scalp A zasila Quant (`fc:scalp:A_direction:*:edge`), więc `--tasks scalp_A` zaraz po aktualizacji, przed `quant train` (pkt 1).
-   - **Lab** – nowa wersja protokołu sekwencji bez zer w miejscu NaN (I0855): `python -m masterquo training run --tasks lab`. Runner sam
-     aktywuje nowe modele lab, a ich `raw_score` jest wejściem Quant (`lab:<RODZINA>`), więc zaraz po aktualizacji, przed
-     `quant train` (pkt 1).
+   - **Lab** – nowa wersja protokołu sekwencji bez zer w miejscu NaN (I0855): `python -m masterquo training run --tasks lab`.
+     `raw_score` modeli lab jest wejściem Quant (`lab:<RODZINA>`), więc zaraz po aktualizacji, przed `quant train` (pkt 1).
+     - Runner aktywuje nowy model lab według reguły z `training/runner.py` (`t_activate`), o ile run w ogóle aktywuje
+       (`plan["activate"]`: profil z aktywacją, dane niesyntetyczne): zwalidowany (rola `shadow`) zawsze, a niezwalidowany (rola
+       `research`) tylko wtedy, gdy aktywny model tej rodziny nie jest zwalidowany. Inaczej zostaje dotychczasowy model (wynik kroku
+       aktywacji runu: „bez zmian: lab <RODZINA>: zostaje zwalidowany …”).
+     - W takiej rodzinie dalej działa model starego protokołu: kolumna Quant `lab:<RODZINA>` się nie zmienia, a I0855 w tej rodzinie
+       nie zaczyna działać.
    - **NLP_SENTIMENT** – `data_kind` z pochodzenia korpusu (I0470):
      `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`, potem
      `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`.
-     - Wiersze zaimportowane przed 1.46.1 (także w 1.46.0) nie mają znacznika pochodzenia i liczą się jako UNKNOWN_SOURCE, a pochodzenie
-       korpusu jest REAL tylko wtedy, gdy REAL są wszystkie wiersze. Retrening na dotychczasowym korpusie daje więc artefakt
-       UNKNOWN_SOURCE (SYNTHETIC_TEST, gdy korpus ma wiersz syntetyczny), który nie dostaje roli ASSIST.
+     - **Roli ASSIST ta rodzina nie dostaje w żadnym przypadku.** NLP_SENTIMENT ma typ wyniku NLP_SENTIMENT i odbiorcę tylko na panelu
+       (`RECEIVERS = ("PANEL:news_sentiment",)`, `modelhub/families/nlp.py`), więc nie ma odbiorcy roli ASSIST
+       (`ASSIST_EFFECT` zna tylko CLASS_PROBABILITIES i VOLATILITY, `assist_effect` daje `NONE`; `modelhub/families/service.py`).
+       `families use … --use ASSIST` zawsze odmawia (I0395, `set_use`; CLI: kod 3): artefaktowi, który nie przechodzi bramki
+       `ASSIST_GATE` (APPROVED, dane REAL), z jej powodem, a takiemu, który ją przechodzi – `ASSIST_NO_RECEIVER` („rola bez skutku nie
+       jest nadawana; użyj SHADOW”). Rola ASSIST zapisana wcześniej nie jest obniżana, ale nie ma skutku. NLP nie jest też cechą
+       Quant (`quant/features.py`, `prediction_features`: kolumny powstają tylko z typów CLASS_PROBABILITIES, REGRESSION, SCORE,
+       FILTER_STATE i STATE).
+     - Retrening (`families train` → `families activate`) poprawia tylko oznaczenie `data_kind` artefaktu. Wiersze zaimportowane przed
+       1.46.1 (także w 1.46.0) nie mają znacznika pochodzenia i liczą się jako UNKNOWN_SOURCE, a pochodzenie korpusu jest REAL tylko
+       wtedy, gdy REAL są wszystkie wiersze. Retrening na dotychczasowym korpusie daje więc artefakt UNKNOWN_SOURCE (SYNTHETIC_TEST, gdy
+       korpus ma wiersz syntetyczny).
      - `import-corpus` tylko dopisuje i pomija teksty, które już są w korpusie (skrót tekstu), więc ponowny import nie zmienia
        oznaczenia starych wierszy. CLI nie ma polecenia do zmiany oznaczenia ani do wyczyszczenia korpusu
        (`modelhub/families/cli.py`: list, train, train-all, activate, use, rollback, import-corpus).
-     - Kroki do roli ASSIST (korpus w całości REAL; bramka `ASSIST_GATE`: artefakt APPROVED na danych REAL):
+     - Żeby artefakt był REAL (rola się przy tym nie zmienia na ASSIST):
        1. przy istniejącym korpusie przenieść (nie usuwać) plik `<dane>/model_families/_corpus/nlp_corpus.jsonl` w inne miejsce
           (przy ustawionym `PMW_FAMILIES_DIR`: `$PMW_FAMILIES_DIR/_corpus/nlp_corpus.jsonl`; `modelhub/families/nlp.py`,
           `corpus_path`); korpus służy tylko do treningu, a prognoza na żywo czyta nagłówki z `news/`;
        2. `python -m masterquo families import-corpus --file <plik> --data-kind REAL_USER_DATA`;
        3. `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`;
-       4. jeśli rola jest już ASSIST: `python -m masterquo families use --instrument XAUUSD --family NLP_SENTIMENT --use SHADOW`
-          (przy roli ASSIST `activate` odmawia artefaktowi, który nie przechodzi bramki – `ASSIST_GATE`);
+       4. tylko gdy zapisana rola to ASSIST (bez skutku):
+          `python -m masterquo families use --instrument XAUUSD --family NLP_SENTIMENT --use SHADOW`. Przy roli ASSIST `activate`
+          odmawia artefaktowi, który nie przechodzi bramki (`ASSIST_GATE`). Powrotu do ASSIST potem nie ma (`ASSIST_NO_RECEIVER`), ale
+          ta rola i tak nic nie robiła;
        5. `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>` (nowy artefakt zaczyna w roli
-          SHADOW, gdy rola była OFF; `activate` nie nadaje roli ASSIST);
-       6. `python -m masterquo families use --instrument XAUUSD --family NLP_SENTIMENT --use ASSIST` – odmowa, gdy aktywny artefakt
-          nie jest APPROVED na danych REAL.
+          SHADOW, gdy rola była OFF; `activate` nie nadaje roli ASSIST).
    - **MetaModel Quant** (krok 1) obejmuje też nowe kolumny badawcze `rm:*` (I0803–I0806, I0858), klucz treningu per grupa META-2
      (I0528) i brak kolumny `fc:trainhub:TH_BASELINE` (I0642). Trenować go dopiero po aktywacji nowych paczek producentów zasilających
      Quant – TrainHub, scalp A, lab (pkt 1). Retrening nie zmienia cechy `fc:mm:gpr_logret`: Quant czyta dalej prognozę GPR strojoną
@@ -255,8 +292,14 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   także wyborów zwolnionych przez I0750/I0752. Do decyzji właściciela (§5).
 - **I0852** – S11/S12 bez zapisanego przełącznika handlu nie zaczynają handlować po zmianie samego „scan”. **Zaostrza**. S01–S10 bez
   zmian.
-- **I0757** – klastry stref S/R w `structure()['sr']` mają szerokość ograniczoną tolerancją (MQ-SR-1.1.0). Zmienia się tylko wejście LLM
-  (`sr_zones`) i wykres, a mapa stref, cechy i strategie zostają bez zmian. **Neutralne** dla decyzji.
+- **I0757** – klastry stref S/R w `structure()['sr']` mają szerokość ograniczoną tolerancją (MQ-SR-1.1.0). Zmienia się wejście agenta
+  LLM (`sr_zones` w narzędziu `get_walls_and_patterns`, `agent/tools.py`, `_walls_body`) i wykres, a mapa stref, cechy i strategie
+  zostają bez zmian (decision_impact: „S1/S2 informacyjny”).
+  - I0757 nie zmienia reguł bramek, ale ocena agenta jest bramką wejścia ścieżki A (węzeł AI decyzji, `engine/service.py`,
+    `engine/decision.py`). Przy domyślnym `agent.gate_policy = VETO` i `agent.required_for_entry = True` jego DISAGREE blokuje wejście
+    (`agent/service.py`, `gate_for`), a przy REQUIRED przechodzi tylko zgodna ocena.
+  - Przy skonfigurowanym agencie inne wejście może więc zmienić jego oceny, a przez nie weta, w obie strony. Bez klucza Anthropic
+    (UNAVAILABLE → `AI_NO_VETO_*` przy VETO) nic się nie zmienia.
 
 ### 2.2 SH (ścieżka B), pakiet 20 wariantów, koszyki
 
@@ -356,7 +399,8 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
     zmieniony plik jest dalej wczytywany i liczony jak w 1.45, a rekord dostaje tylko pole `integrity_violation` (S0, §4.5);
   - I0396: TS_ARIMA / TS_SARIMAX jako REQUIRED wymagają zgodnego kierunku (`MODEL_REQUIRED_NOT_CONFIRMING` / `_CONTRARY`);
   - I0417: jawne OFF dla MICROSTRUCTURE usuwa rekord;
-  - I0470: artefakt NLP na korpusie syntetycznym nie dostaje ASSIST;
+  - I0470: artefakt NLP ma `data_kind` z pochodzenia korpusu (syntetyczny albo nieoznaczony nie przechodzi bramki ASSIST); roli
+    ASSIST NLP i tak nie dostaje, bo nie ma jej odbiorcy (I0395, I0472; §2.0 pkt 4);
   - I0192: `p_*_10s` na panelu i w kontekście SH (OBSERVE) liczone ze spreadem książki, a brak `book_spread` daje BLOCKED_DATA dla
     REQUIRED;
   - I0395: odmowa ASSIST dla typów wyniku, które ASSIST i tak ignorował – w praktyce **neutralne**.
@@ -391,9 +435,9 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
     SHADOW (reszta I0357 – S0, §4.5);
   - D14: notowania SI zapisywane jedną transakcją.
 
-  Modele SHADOW. **Zaostrza** przy REQUIRED, poza tym **neutralne** do retreningu; nowe modele lab (aktywowane przez runner) dają
-  inne `raw_score`, czyli inne wejście Quant `lab:<RODZINA>`, więc w ASSIST zbiór HOLD może się zmienić w obie strony (kolejność
-  retreningu: §2.0 pkt 1).
+  Modele SHADOW. **Zaostrza** przy REQUIRED, poza tym **neutralne** do retreningu; nowe modele lab (aktywowane przez runner według
+  reguły z §2.0 pkt 4) dają inne `raw_score`, czyli inne wejście Quant `lab:<RODZINA>`, więc w ASSIST zbiór HOLD może się zmienić w obie
+  strony (kolejność retreningu: §2.0 pkt 1).
 - **I0066** – refaktor reguł dopuszczenia aktywacji prognoz i scalp bez zmiany zachowania. **Neutralne**.
 
 ### 2.5 Prognozy i scalp (SHADOW)
@@ -448,7 +492,11 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   - I0728: świeże odczyty IQ po restarcie eksportera;
   - I0729: deduplikacja archiwum.
 
-  Obserwacja SHADOW i kontekst agenta (`never a gate`); do retreningu model abstynuje. **Neutralne** dla zleceń.
+  Model kontekstu wskaźników to obserwacja SHADOW (`never a gate`), do retreningu abstynuje. I0180 i I0728 (a I0729 polem
+  `confirmed_at`) zmieniają jednak wejście agenta: `indicator_context` w kontekście agenta (`engine/service.py`, `_indicator_context`;
+  narzędzie `get_indicator_context`) – przy niezweryfikowanym zegarze agent widzi poziomy IQ (I0180), a po restarcie eksportera świeże
+  poziomy zamiast starych (I0728). Reguły bramek się nie zmieniają, ale przy skonfigurowanym agencie i polityce VETO (domyślnej) jego
+  oceny (DISAGREE) mogą się zmienić w obie strony, tak jak przy I0757 (§2.1). Bez agenta **neutralne** dla zleceń.
 - **Etykiety scalp/NSS (I0045, I0110):**
   - I0045: próbki bez znanej prowizji wykluczone;
   - I0110: `17_TRENING_SCALP_ML.bat` bierze prowizję z eksportu zamiast wymuszonej 0.50.
@@ -791,14 +839,26 @@ spoza obszarów, obie zmieniające kod, i 1 poprawka testu z Etapu 5:
 - kontrole wykonano w sobotę, gdy symulator jest zamknięty na weekend, dlatego kontrole z rynkiem uruchomiono z
   `MQ_FAKE_MARKET_ALWAYS_OPEN=1` (opisane w narzędziach).
 
-Wiersze tabeli przepisują `CHECKS.md`. Dwa zastrzeżenia pochodzą z zapisów samych przebiegów, bo `CHECKS.md` ich nie podaje:
-- pełne przebiegi `run_tests` nie objęły zestawu `gold_candles` (`tests/gold_candles`, osobny interpreter `.venv_candles`): zapisy
-  `testy_offline_505f75a.json` i `testy_offline_20261128T123610Z.json` (repozytorium) oraz `testy_offline_20261128T163223Z.json`
-  (finalna paczka OWNER) mają `gold_candles.status = SKIPPED_NO_CANDLE_ENV`, bo w środowisku testów nie było `.venv_candles`
-  (`tools/run_tests.py`, `run_candles`). Ścieżkę techniczną `forecast:gold_candles` (trening → artefakt → predykcja → kontrakt,
-  ścieżka na żywo; dane SYNTHETIC_TEST) sprawdził `models check` z `.venv_candles` z `env_all.sh`: DZIAŁA. Zestawu testów
-  `tests/gold_candles` to nie zastępuje;
-- `migration_check` biegł na kodzie sprzed podbicia wersji (wiersz w tabeli).
+Wiersze tabeli przepisują `CHECKS.md`. Poza dopiskami o zestawie `gold_candles` (zastrzeżenie niżej) różnią się od niego dwa
+miejsca, oba z zapisów samych przebiegów:
+- wiersz `migration_check` celowo różni się od `CHECKS.md`: `CHECKS.md` nadal opisuje ten przebieg jako „1.46.1 startuje na kopii
+  danych 1.46.0”, a log przebiegu ma „1.46.0 startuje na kopii danych 1.46.0”, bo przebieg był na kodzie sprzed podbicia wersji
+  (szczegóły w wierszu). Źródło i ten raport zgodzą się dopiero po poprawce wiersza w `CHECKS.md` albo po nowym przebiegu na kodzie
+  1.46.1;
+- w ostatnim wierszu przy `TestExportRedactsOwnerKey` dopisano z `pkgf_client_tests.log`, że w paczce klienta biegną 2 z 3 testów.
+
+Zastrzeżenie, którego `CHECKS.md` nie podaje: pełne przebiegi `run_tests` nie objęły zestawu `gold_candles` (`tests/gold_candles`,
+osobny interpreter `.venv_candles`), bo w środowisku testów nie było `.venv_candles` (`tools/run_tests.py`, `run_candles`):
+- repozytorium: zachowane zapisy `testy_offline_505f75a.json` i `testy_offline_20261128T123610Z.json` mają
+  `gold_candles.status = SKIPPED_NO_CANDLE_ENV`;
+- finalna paczka OWNER: zapis JSON tego przebiegu (`testy_offline_20261128T163223Z.json`, ścieżka na końcu `pkgf_owner_tests.log`)
+  zniknął razem z rozpakowaną paczką (katalog `pkgf_owner` usunięty). Dowodem jest log przebiegu `pkgf_owner_tests.log`:
+  `run_candles` wypisuje wiersz „[candles]” tylko wtedy, gdy zestaw naprawdę biegnie (także przy przekroczeniu czasu), a jedyny taki
+  wiersz w logu pochodzi z atrapy testu `test_candles_timeout_is_reported`; między „OK (skipped=60)” a „[lint] OK” nie ma żadnego
+  wyjścia zestawu `gold_candles`.
+
+Ścieżkę techniczną `forecast:gold_candles` (trening → artefakt → predykcja → kontrakt, ścieżka na żywo; dane SYNTHETIC_TEST)
+sprawdził `models check` z `.venv_candles` z `env_all.sh`: DZIAŁA. Zestawu testów `tests/gold_candles` to nie zastępuje.
 
 | Kontrola | Polecenie | Wynik |
 |---|---|---|
@@ -818,7 +878,7 @@ Wiersze tabeli przepisują `CHECKS.md`. Dwa zastrzeżenia pochodzą z zapisów s
 | Testy offline w rozpakowanej paczce OWNER (bez `.git`) | `python tools/run_tests.py` w `Apollo23_1_46_1.zip` | **przed poprawką:** 3899 testów, **3 porażki + 4 błędy** – wszystkie: pliki tylko z repozytorium (`tools/research/`, `archive/`, `update_charts/`, `git ls-files`). **Po poprawce** (`6c6409e`, `8b88291` – wspólne warunki pominięcia w `tests/_env.py`: `CLIENT_EDITION`, `OWNER_FILES`, `GIT_REPO`, `repo_only`; paczka zbudowana z `8b88291`): 3900 testów, 0 porażek, 0 błędów, 60 pominiętych (+8 pominięć: 4 `tools/research`, 2 git, 1 `archive`, 1 `update_charts`), lint OK, „WSZYSTKIE TESTY OFFLINE ZALICZONE” |
 | Testy offline w rozpakowanej paczce KLIENTA (bez `.git`, bez plików OWNER, licencja zablokowana) | `python tools/run_tests.py` w `Apollo23_KLIENT_1_46_1.zip` | **przed poprawką:** 3862 testy, **27 porażek + 34 błędy** (deterministyczne – drugi osobny przebieg identyczny): API klienta bez licencji odpowiada 402 (zamierzone), brak plików OWNER, brak plików repozytorium; ten sam problem miała paczka klienta 1.46.0 (`run_tests` nie znał edycji klienta). Klasyfikacja 61 unikalnych porażek: 33 edycja KLIENTA bez licencji (402 z Guard `api/app.py`, silnik czeka na aktywację `runtime.py`, ekran licencji `LicenseGate.tsx`), 20 brak plików OWNER_ONLY, 7 pliki tylko z repozytorium, **1 prawdziwy błąd** – nieudany `setUp` `TestExecuteRouteSignalsPaper` zostawiał działające wątki `mt5-bridge` / `mt5-worker`, które zawyżały `tracemalloc` w `test_streaming_memory_bounded` (85 MB przy limicie ok. 34 MB; poprawka `8b88291`: `addCleanup` + test regresji). **Po poprawce** (paczka z `8b88291`): 3862 testy, 0 porażek, 0 błędów, 119 pominiętych, lint OK, „WSZYSTKIE TESTY OFFLINE ZALICZONE”. Recenzja niezależna: 0 uwag blokujących / poważnych, 4 drobne – wprowadzone w `372a72c`, żeby zabezpieczenia Guard, kontrakt tras EXECUTION I0113 i redakcja klucza biegły także w paczce klienta. Te gałęzie testów biegną tylko bez plików OWNER (`OWNER_FILES = False`, `tests/_env.py`); celowane moduły po `372a72c` (wiersz niżej) biegły w repozytorium, gdzie `licensing/owner.py` jest, a wykonał je dopiero przebieg finalnej paczki KLIENTA z `372a72c` (ostatni wiersz tabeli). Kod produkcyjny, LIVE, licencja, Guard i edycje bez zmian (diff tylko `tests/`) |
 | Repozytorium po poprawkach testów paczek (`8b88291`) | `python tools/run_tests.py` | 3900 testów, 0 porażek, 33 pominięte – lista pominiętych identyczna jak przed zmianą (33 = 33); lint OK; ruff na zmienionych plikach 54 → 53 uwagi, 0 nowych. Po uwagach recenzji (`372a72c`) celowane moduły `test_app_process`, `test_arch146_w2_tools_cli`, `test_audit_146_d_misc_5`: 58 testów OK |
-| Testy offline w rozpakowanych paczkach wydania 1.46.1 (finalne ZIP-y z `372a72c`, bez `.git`, po kolei) | `PMW_BOOTSTRAP=0 python tools/run_tests.py` w `Apollo23_1_46_1.zip`, potem w `Apollo23_KLIENT_1_46_1.zip` | **OWNER: 3902 testy, 0 porażek, 0 błędów, 60 pominiętych; KLIENT: 3864 testy, 0 porażek, 0 błędów, 118 pominiętych**; oba „WSZYSTKIE TESTY OFFLINE ZALICZONE”, lint OK; w zapisie paczki OWNER zestaw `gold_candles` pominięty (`SKIPPED_NO_CANDLE_ENV`). W paczce KLIENTA biegną (i przechodzą) `test_02_security` (Guard: 401 / 421 / 403), `TestExecutionRoutesGuarded` (I0113, atrapa edycji CLIENT) i `TestExportRedactsOwnerKey`; przełączanie trybu po autoryzacji pominięte (402 bez licencji – zamierzone) |
+| Testy offline w rozpakowanych paczkach wydania 1.46.1 (finalne ZIP-y z `372a72c`, bez `.git`, po kolei) | `PMW_BOOTSTRAP=0 python tools/run_tests.py` w `Apollo23_1_46_1.zip`, potem w `Apollo23_KLIENT_1_46_1.zip` | **OWNER: 3902 testy, 0 porażek, 0 błędów, 60 pominiętych; KLIENT: 3864 testy, 0 porażek, 0 błędów, 118 pominiętych**; oba „WSZYSTKIE TESTY OFFLINE ZALICZONE”, lint OK; w przebiegu paczki OWNER zestaw `gold_candles` pominięty (log bez wyjścia „[candles]” zestawu; zapis JSON przebiegu zniknął – zastrzeżenie nad tabelą). W paczce KLIENTA biegną (i przechodzą) `test_02_security` (Guard: 401 / 421 / 403), `TestExecutionRoutesGuarded` (I0113, atrapa edycji CLIENT) i `TestExportRedactsOwnerKey` (2 z 3 testów; porównanie z `licensing/owner.KEY_HEADER` pominięte – brak `owner.py` w paczce klienta, `pkgf_client_tests.log`; `CHECKS.md` tego nie podaje); przełączanie trybu po autoryzacji pominięte (402 bez licencji – zamierzone) |
 
 Wiersze „Testy offline w rozpakowanej paczce OWNER / KLIENTA” dotyczą paczek zbudowanych z `8b88291` (z nich wynikły poprawki
 testów). Finalne paczki wydania z `372a72c`, opisane niżej, sprawdza ostatni wiersz tabeli.

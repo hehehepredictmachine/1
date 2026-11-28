@@ -13,7 +13,9 @@ Zasady:
 - LIVE, Execution Lock i `start_mode` nietknięte: tryb wykonania, `start_mode` i `live_autobind` bez zmian;
 - w ścieżce zleceń nie ma nowego zlecenia otwierającego (po stronie wejść są tylko dodatkowe odmowy przed wysłaniem). Inne wejścia niż
   dziś mogą się pojawić tylko pośrednio: przez efekt drugiego rzędu ścieżki A (selektor może wybrać i, po dzisiejszych bramkach,
-  wykonać inny ważny setup; niżej i `docs/arch146/ETAP5_RAPORT.md` §3) albo po retreningu i jawnej aktywacji lub promocji nowego modelu.
+  wykonać inny ważny setup; niżej i `docs/arch146/ETAP5_RAPORT.md` §3), po retreningu i jawnej aktywacji lub promocji nowego modelu
+  albo, przy skonfigurowanym agencie, przez jego inne wejście (strefy S/R I0757, poziomy IQ I0180 / I0728): te pozycje nie zmieniają
+  reguł bramki AI, ale weta agenta w polityce VETO mogą się zmienić w obie strony (`docs/arch146/ETAP5_RAPORT.md` §2.1, §2.5).
   Są też nowe wysyłki zamykające i modyfikujące istniejące pozycje: ponowienia I0779, I0739, I0740, I0814 (redukcja hedge CAP) i
   I0815 (reszta częściowo wykonanej nogi TP), wznowione zarządzanie planami SH po wyniku OK bez wolumenu (I0812) i zarządzanie I0745
   (`docs/arch146/ETAP5_RAPORT.md` §2.7);
@@ -23,8 +25,11 @@ Zasady:
 - Etap 4 jest identyczny względem stanu po falach napraw.
 
 * **Kroki operacyjne po aktualizacji** (pełne opisy: `docs/arch146/ETAP5_RAPORT.md` §2.0). Polecenia `quant train / list / activate /
-  rollback / mode`, `trainhub` i `families` (poza `import-corpus`) wymagają jawnego `--instrument` (bez niego kod 2); niżej XAUUSD,
-  dla BTC `--instrument BTC`:
+  rollback / mode`, `trainhub` i `families` (poza `import-corpus`) wymagają jawnego `--instrument` (bez niego kod 2), a
+  `indicator-context`, `structure-intelligence`, `ml-scalp` i `neural-scalp` przyjmują `--asset` (domyślnie XAUUSD; `--instrument` to
+  tam błąd, kod 2). Niżej XAUUSD; dla BTC: `--instrument BTC` (quant, trainhub, families) albo `--asset BTC` (indicator-context,
+  structure-intelligence, ml-scalp, neural-scalp). `training run` trenuje domyślnie XAUUSD i BTC, więc ręczną aktywację i wybór po
+  runnerze trzeba powtórzyć z `--asset BTC`:
   * **Quant w ASSIST (QFENCE).** Dotyczy tylko instalacji z jawnie włączonym ASSIST; domyślnie Quant działa w SHADOW.
     * Aktywny MetaModel wytrenowany przed 1.46.1 wstrzymuje każde nowe wejście SH i ACTIVE (`QUANT_REVALIDATION_REQUIRED`), dopóki
       jego stare klucze nie znikną z `active` (rollback) po aktywacji modelu wytrenowanego przez 1.46.1 – nowy model jest zapisany pod
@@ -35,9 +40,10 @@ Zasady:
       (`python -m masterquo quant mode SHADOW --instrument XAUUSD`).
     * Najpierw, zaraz po aktualizacji i przed `quant train`: retreningi i aktywacja producentów, których wyniki są cechami MetaModelu
       (polecenia niżej, „Zalecane retreningi”): TrainHub – każda używana paczka TH_* (I0050; w tym TH_RF, I0667), scalp A
-      (I0045/I0738; runner sam aktywuje zwalidowany run) i lab (I0855; runner sam aktywuje). Wiersze FEAT-4 zapisane przed aktywacją
-      nowych paczek mają w kolumnach `fc:*` wyniki starych paczek i trafią do treningu – ledger nie odfiltrowuje ich po czasie
-      aktywacji producenta.
+      (I0045/I0738; runner sam aktywuje zwalidowany run) i lab (I0855; runner aktywuje tylko według swojej reguły: zwalidowany model
+      zawsze, niezwalidowany tylko wtedy, gdy aktywny model rodziny nie jest zwalidowany – inaczej zostaje dotychczasowy, a kolumna
+      `lab:<RODZINA>` i I0855 się nie zmieniają). Wiersze FEAT-4 zapisane przed aktywacją nowych paczek mają w kolumnach `fc:*`
+      wyniki starych paczek i trafią do treningu – ledger nie odfiltrowuje ich po czasie aktywacji producenta.
     * Potem odczekać, aż w `training_evidence.groups[].missing` (`quant status`) będzie 0, i kolejno:
       1. `python -m masterquo quant train --instrument XAUUSD`;
       2. `python -m masterquo quant activate --instrument XAUUSD --task <G…> --version <V>` – wersja ze statusem `VALIDATED_SHADOW`
@@ -63,7 +69,9 @@ Zasady:
       `MQ-VALIDATION-1.1.0`);
     * TrainHub – każda używana paczka TH_* (I0050). `python -m masterquo trainhub train --instrument XAUUSD` trenuje tylko domyślne
       TH_BASELINE, TH_LOGREG i TH_HGB; TH_RF (I0667) wymaga `--models TH_RF` (lista po przecinku) albo `--profile research` /
-      `--profile full` (`--profile smoke` też obejmuje TH_RF, ale to test techniczny). Potem
+      `--profile full` (`--profile smoke` też obejmuje TH_RF, ale to test techniczny). W profilach research / full TH_RF trenuje się
+      po TH_XGB, a po wyczerpaniu budżetu czasu kolejne modele są pomijane (`pominięto TH_RF: budżet czasu profilu …`), więc
+      pewniejsze jest `--models …,TH_RF` (bez profilu nie ma budżetu czasu). Potem
       `python -m masterquo trainhub list --instrument XAUUSD` (klucz i wersja, np. `TH_RF_M5_H6`) i ręcznie
       `python -m masterquo trainhub activate --instrument XAUUSD --model-key <KEY> --version <V>`;
     * scalp ML / NSS – `python -m masterquo training run --tasks scalp_A,ml_scalp,neural_scalp`. Runner sam aktywuje tylko zwalidowany
@@ -72,12 +80,14 @@ Zasady:
       `python -m masterquo neural-scalp select --asset XAUUSD --run <RUN> --role OBSERVE|SHADOW_GATE`;
     * lab – `python -m masterquo training run --tasks lab`;
     * NLP_SENTIMENT – `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`, potem
-      `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`. Rolę ASSIST dostanie tylko artefakt
-      APPROVED z korpusu, którego każdy wiersz ma oznaczenie REAL; wiersze zaimportowane przed 1.46.1 liczą się jako UNKNOWN_SOURCE, a
-      `import-corpus` tylko dopisuje. Kroki do ASSIST: przenieść (nie usuwać) istniejący `<dane>/model_families/_corpus/nlp_corpus.jsonl`;
-      `families import-corpus --file <plik> --data-kind REAL_USER_DATA`; `families train …`; przy roli ASSIST najpierw
-      `families use … --use SHADOW`; `families activate … --run <R>`; na końcu
-      `python -m masterquo families use --instrument XAUUSD --family NLP_SENTIMENT --use ASSIST` (raport §2.0 pkt 4).
+      `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`. Retrening poprawia tylko
+      `data_kind` artefaktu (I0470). Roli ASSIST NLP_SENTIMENT nie dostaje w żadnym przypadku: typ wyniku NLP_SENTIMENT (odbiorca
+      tylko panel) nie ma odbiorcy ASSIST, więc `families use … --use ASSIST` zawsze odmawia (`ASSIST_NO_RECEIVER`, I0395), a rola
+      ASSIST zapisana wcześniej nie ma skutku (przy niej `activate` odmawia artefaktowi bez bramki – najpierw
+      `families use … --use SHADOW`). Artefakt jest REAL tylko z korpusu, którego każdy wiersz ma oznaczenie REAL; wiersze
+      zaimportowane przed 1.46.1 liczą się jako UNKNOWN_SOURCE, a `import-corpus` tylko dopisuje. Trzeba więc przenieść (nie usuwać)
+      `<dane>/model_families/_corpus/nlp_corpus.jsonl` i zaimportować korpus z
+      `families import-corpus --file <plik> --data-kind REAL_USER_DATA` (raport §2.0 pkt 4).
 * **`python -m masterquo models check [--smoke] [--live S]`** + `43_MODELE_KONTROLA.bat` – jedna kontrola zdrowia wszystkich modeli z rejestru
   kanonicznego: rejestr i jego deklaracja stanu, środowisko modelu, import, smoke (trening → artefakt → predykcja → kontrakt na danych
   SYNTHETIC_TEST, w folderze tymczasowym), ścieżka na żywo (Runtime demo na symulatorze, tryb PAPER/SIGNALS sprawdzany). Brak środowiska /
@@ -141,8 +151,8 @@ Zasady:
   - według klasy: S1 272, S2 180, S0 22 (wdrożone wyłącznie w wariancie bezpiecznym albo wcale), bez klasy 5 (P001–P004, QFENCE).
 
   Najważniejsze zmiany zachowania są zaostrzające albo neutralne dla zleceń. Wyjątki są zaznaczone niżej: efekt drugiego rzędu
-  ścieżki A, zarządzanie istniejącą pozycją, sygnały ręczne CRYPTO i nowe modele po retreningu. Pełna lista z kluczami i warunkami:
-  `docs/arch146/ETAP5_RAPORT.md` §2.
+  ścieżki A, zarządzanie istniejącą pozycją, sygnały ręczne CRYPTO, nowe modele po retreningu i inne wejście agenta. Pełna lista
+  z kluczami i warunkami: `docs/arch146/ETAP5_RAPORT.md` §2.
   * Ścieżka A:
     * w czasie konfliktu LONG/SHORT wybrany setup nie jest wykonywany (I0749);
     * setup unieważniony albo po swoim oknie przestaje być wykonywalny (I0750, I0752) – to jedyna zmiana golden. Efekt drugiego rzędu:
@@ -191,7 +201,10 @@ Zasady:
     * sygnały i tickety ręczne koszyków CRYPTO (MANUAL_ONLY, bez zleceń MT5; I0765, I0767, I0768);
     * scalp SHADOW – efekt drugiego rzędu I0737: zablokowany kandydat nie zajmuje slotu cooldown, więc późniejszy kandydat może
       dostać READY_SHADOW (sygnał SHADOW, bez zleceń);
-    * nowe modele po retreningu i jawnej aktywacji albo promocji – zbiór wstrzymań może się zmienić w obie strony.
+    * nowe modele po retreningu i jawnej aktywacji albo promocji – zbiór wstrzymań może się zmienić w obie strony;
+    * przy skonfigurowanym agencie (klucz Anthropic) – inne wejście agenta: strefy S/R `sr_zones` (I0757) i poziomy IQ w
+      `indicator_context` (I0180, I0728). Te pozycje nie zmieniają reguł bramki AI, ale jego oceny (DISAGREE przy VETO) mogą się zmienić
+      w obie strony; bez klucza bez zmian.
 * **Etap 4 – konsolidacja architektury bez zmiany zachowania.** 8 obszarów, 37 commitów w obszarach, do tego 2 poprawki recenzji po
   scaleniu (`505f75a`, `23cdfb2`) i 7 scaleń; golden identyczny w każdym obszarze:
   * koszty: `costs/` (PMW-COSTS-1), 6 torów decyzyjnych przez jeden resolver, inwentarz `OUTSIDE_RESOLVER`;
@@ -245,9 +258,10 @@ Zasady:
     34 błędy (edycja klienta bez licencji, brak plików OWNER_ONLY i plików repozytorium, 1 prawdziwy błąd testu – wątki po nieudanym
     `setUp`); poprawki tylko w `tests/`;
   * rozpakowane finalne paczki wydania z `372a72c` (`PMW_BOOTSTRAP=0 python tools/run_tests.py`): OWNER 3902 testy, 0 porażek,
-    0 błędów, 60 pominiętych (w zapisie paczki OWNER zestaw `gold_candles` pominięty, jak wyżej); KLIENT 3864 testy, 0 porażek,
+    0 błędów, 60 pominiętych (w przebiegu paczki OWNER zestaw `gold_candles` pominięty, jak wyżej); KLIENT 3864 testy, 0 porażek,
     0 błędów, 118 pominiętych; lint OK. W paczce KLIENTA biegną i przechodzą zabezpieczenia Guard (401 / 421 / 403), kontrakt tras
-    EXECUTION (I0113) i redakcja klucza; przełączanie trybu po autoryzacji pominięte (402 bez licencji – zamierzone);
+    EXECUTION (I0113) i redakcja klucza (2 z 3 testów; porównanie z `licensing/owner.KEY_HEADER` pominięte – brak `owner.py`
+    w paczce klienta); przełączanie trybu po autoryzacji pominięte (402 bez licencji – zamierzone);
   * wcześniej: `505f75a` (po fazie 1 Etapu 4) 3864 testy, 0 porażek, 33 pominięte (zestaw `gold_candles` pominięty, jak wyżej);
     testy API i strażników po fazie 2: 194 OK; golden replay po fazie 1 i fazie 2 Etapu 4 identyczny;
   * `routes_inventory --check`: ZGODNE (522 trasy OWNER, 513 CLIENT); `doctor`: brak błędów krytycznych; `quant inventory`: 126
