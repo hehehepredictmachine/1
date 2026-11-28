@@ -20,8 +20,9 @@ Zasady:
   na decyzje, D11; `training/runner.py`: `t_activate`, `t_master_models`, `t_sh_models`, `t_monte_carlo`; raport §1) – lub po
   promocji (legacy ML, także w runnerze) albo, przy skonfigurowanym agencie, przez jego inne wejście (strefy S/R I0757, poziomy IQ
   I0180 / I0728 i pole `confirmed_at` I0729, widok narzędzi z chwili oceny z blokiem `after_as_of` I0756, stan migawki PMW-IND-1
-  zamiast READY I0186): te pozycje nie zmieniają reguł bramki AI, ale weta agenta w polityce VETO mogą się zmienić w obie strony
-  (`docs/arch146/ETAP5_RAPORT.md` §1, §2.1, §2.5, §4.4).
+  zamiast READY I0186, `poc_migration_bins` profilu PMW-IND w `get_pmw_indicators` = null zamiast 0 w pierwszych < 4 świecach sesji
+  I0837): te pozycje nie zmieniają reguł bramki AI, ale weta agenta w polityce VETO mogą się zmienić w obie strony
+  (`docs/arch146/ETAP5_RAPORT.md` §1, §2.1, §2.4, §2.5, §4.4).
   Są też nowe wysyłki zamykające i modyfikujące istniejące pozycje: ponowienia I0779, I0739, I0740, I0814 (redukcja hedge CAP) i
   I0815 (reszta częściowo wykonanej nogi TP), wznowione zarządzanie planami SH po wyniku OK bez wolumenu (I0812) i zarządzanie I0745
   (`docs/arch146/ETAP5_RAPORT.md` §2.7);
@@ -230,9 +231,10 @@ Zasady:
       w runnerze, `t_ml`): zbiór wstrzymań może się zmienić w obie strony;
     * przy skonfigurowanym agencie (klucz Anthropic) – inne wejście agenta: strefy S/R `sr_zones` (I0757), poziomy IQ w
       `indicator_context` (I0180, I0728) i pole `confirmed_at` (I0729), widok narzędzi z chwili oceny z najnowszym skanem w osobnym
-      bloku `after_as_of` (I0756, S0 w wariancie bezpiecznym) oraz stan migawki PMW-IND-1 (np. STALE) zamiast READY w
-      `get_pmw_indicators` / `get_dxy_relation` (I0186). Te pozycje nie zmieniają reguł bramki AI, ale jego oceny (DISAGREE przy VETO)
-      mogą się zmienić w obie strony; bez klucza bez zmian.
+      bloku `after_as_of` (I0756, S0 w wariancie bezpiecznym), stan migawki PMW-IND-1 (np. STALE) zamiast READY w
+      `get_pmw_indicators` / `get_dxy_relation` (I0186) oraz `poc_migration_bins` profilu sesji PMW-IND w `get_pmw_indicators` =
+      null zamiast 0 w pierwszych < 4 świecach sesji (I0837, mapa stref SEM-2). Te pozycje nie zmieniają reguł bramki AI, ale jego
+      oceny (DISAGREE przy VETO) mogą się zmienić w obie strony; bez klucza bez zmian.
 * **Etap 4 – konsolidacja architektury bez zmiany zachowania.** 8 obszarów, 37 commitów w obszarach, do tego 2 poprawki recenzji po
   scaleniu (`505f75a`, `23cdfb2`) i 7 scaleń; golden identyczny w każdym obszarze:
   * koszty: `costs/` (PMW-COSTS-1), 6 torów decyzyjnych przez jeden resolver, inwentarz `OUTSIDE_RESOLVER`;
@@ -248,15 +250,17 @@ Zasady:
 
   Szczegóły i 49 opisanych punktów `not_done`: `docs/arch146/ETAP5_RAPORT.md` §7 oraz `docs/arch146/ETAP4_KONSOLIDACJA.md`.
 * **Zmiana golden ścieżki A** – jedyna w przebudowie; pozostawiona, bo jest bezpieczniejsza.
-  * Przyczyna: I0750 (`c84df03`) i I0752 (`749b636`) – setupy unieważnione i wygasłe przestają zajmować wybór selektora; w małym
-    stopniu także I0749 (`c087f25`, +1 / −1 wyborów).
+  * Przyczyna: I0750 (`c84df03`) i I0752 (`749b636`) – setupy unieważnione i wygasłe przestają zajmować wybór selektora. Bisekcja
+    przypisała +1 / −1 wyborów wersji pośredniej I0749 (`c087f25`); po poprawce recenzji `913c4bc` I0749 jest tylko blokadą
+    PERMISSION i według decision_impact I0749 i I0750 nie zmienia replayu (raport §3).
   * Wynik replayu (20 dni syntetycznych, ziarno 7): potwierdzenia per strategia ≤ bazy (np. S01 49 → 36), portfel AUTO 139 → 136
     transakcji, wybrane potwierdzone sygnały 605 → 607.
   * Żadna bramka wejścia nie jest poluzowana. Przełączenie wyboru przechodzi jednak przez znany błąd bazy w bramce weta AI (VETO,
     `ai_wait_seconds`; wyżej i raport §3).
   * Wycofanie: `git revert cfe300b c84df03 749b636` (`cfe300b` to późniejsza poprawka I0750 w tym samym bloku `tracker.py`). Konflikt
-    w `tests/test_arch146_w2_strategies_analysis.py` trzeba rozwiązać ręcznie. I0749 zostaje, więc golden nie wraca dokładnie do bazy;
-    po cofnięciu ponownie `tools/golden_run.py replay` i `compare`. Wycofanie przywraca błąd wejścia w setup unieważniony.
+    w `tests/test_arch146_w2_strategies_analysis.py` trzeba rozwiązać ręcznie. I0749 zostaje, ale według decision_impact nie zmienia
+    replayu; zgodność z bazą po cofnięciu potwierdzić ponownym `tools/golden_run.py replay` i `compare`. Wycofanie przywraca błąd
+    wejścia w setup unieważniony.
 * **Nie wdrożone (S0) – do decyzji właściciela.** Lista: `docs/arch146/ETAP5_RAPORT.md` §4, a decyzje D1–D23: `docs/arch146/ETAP2_PROJEKT.md` §7.
   * 23 pozycje triażu tylko w raporcie.
   * Decyzje: D2 i D3 nie wdrożone; D1 tylko opisowo; D4 tylko w wariancie zaostrzającym.

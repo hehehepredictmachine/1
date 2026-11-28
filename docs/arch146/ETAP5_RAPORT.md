@@ -101,7 +101,10 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
       (`get_walls_and_patterns`, `get_structure_intelligence`; I0756 – S0 w wariancie bezpiecznym, §4.4). Dotąd główną treścią
       `get_walls_and_patterns` był najnowszy skan;
     - stan migawki PMW-IND-1 (np. STALE) zamiast READY w `get_pmw_indicators` i `get_dxy_relation` (I0186, S1; `agent/tools.py`,
-      `_fresh_mark`).
+      `_fresh_mark`);
+    - `poc_migration_bins` w profilu sesji PMW-IND (`get_pmw_indicators`, `profile.values`) = null zamiast 0 w pierwszych < 4
+      świecach sesji, czyli przy mniej niż 4 punktach ścieżki POC (I0837, S2, §2.4; mapa stref SEM-2 na żywo, `zones/dsvie.py`,
+      `indicators/profile.py`).
 
     Te pozycje nie zmieniają reguł bramki AI, ale w polityce VETO jego oceny (DISAGREE), a więc weta wejść ścieżki A, mogą się zmienić
     w obie strony.
@@ -120,7 +123,8 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   trybie.
 
 **Golden.** Golden replay jest identyczny z bazą poza jedną opisaną zmianą ścieżki A (§3):
-- fala 2, grupa `strategies_analysis`: I0750 i I0752 (tracker) oraz w małym stopniu I0749;
+- fala 2, grupa `strategies_analysis`: I0750 i I0752 (tracker). I0749 w wersji końcowej nie zmienia replayu (§3, decision_impact
+  I0749 i I0750);
 - Etap 4 w każdym obszarze: identyczny względem stanu po falach napraw (`final_wave_cf5d941`);
 - Etap 5: replay po fazie 1 (`280b6f1`), po fazie 2 (`082575f`) i na HEAD `15ae875`, z którego zbudowano finalne paczki, identyczny
   (§8).
@@ -276,9 +280,9 @@ z `--instrument BTC`.
        aktywacji runu: „bez zmian: lab <RODZINA>: zostaje zwalidowany …”).
      - W takiej rodzinie dalej działa model starego protokołu: kolumna Quant `lab:<RODZINA>` się nie zmienia, a I0855 w tej rodzinie
        nie zaczyna działać.
-   - **NLP_SENTIMENT** – `data_kind` z pochodzenia korpusu (I0470):
-     `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`, potem
-     `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`.
+   - **NLP_SENTIMENT** – `data_kind` z pochodzenia korpusu (I0470). Kolejność: kroki 1–5 niżej – najpierw korpus (przeniesienie
+     i `families import-corpus`), potem `families train` i `families activate`. `data_kind` wynika z korpusu wczytanego w chwili
+     `families train` (`modelhub/families/run.py`, `load_data`), więc trening sprzed kroków 1–2 trzeba powtórzyć.
      - **Folder danych.** Od 1.46.1 CLI `families` wczytuje `<root>/.env` jak bot (poprawka `15ae875`, §2.9). Przy
        `MASTERQUO_DATA_DIR` ustawionym tylko w `.env` polecenia `families` z tego punktu (i `35_RODZINY_MODELI.bat`) pracują więc w
        folderze danych bota, a `<dane>` niżej to ten folder. W 1.46.0 CLI `families` brał wtedy domyślny folder danych.
@@ -380,7 +384,7 @@ z `--instrument BTC`.
 - **Koszyki CRYPTO (MANUAL_ONLY, bez zleceń MT5; I0764, I0850, I0765, I0767, I0768):**
   - **zaostrza**: I0764 (NO_HEDGE zamiast planu z pustą ilością), I0850 (przecięcia VWAP w CP_SCALP_03 liczone w 10 świecach);
   - **może luzować wyłącznie sygnały i tickety ręczne CRYPTO**: I0765 (ΔOI liczone względem zamknięcia świecy), I0767 (pełne serie
-    500 świec), I0768 (CP_SMC_09 dostępna też w oknie 20–24 UTC).
+    zamiast ogona 300/400 świec z cache; razem z I0768 do 600 świec), I0768 (CP_SMC_09 dostępna też w oknie 20–24 UTC).
 
   Ścieżka FOREX jest bit w bit bez zmian.
 
@@ -473,7 +477,11 @@ z `--instrument BTC`.
   strony (domyślnie SHADOW). I0048 i I0061 dotyczą próbek APPROX, a takie modele nigdy nie zostają championem (D6).
 - **Mapa stref i cechy legacy ML `MQ-FEAT-1.3.0` (I0837, I0838, I0839, I0840, I0841, I0842, I0843, I0865)** – strefy bez podglądu
   przyszłości: wiek i retesty od chwili poznania strefy, NaN zamiast 0/-1, świeżość według TF. Zmienia się mapa stref SHADOW/INFO
-  (`confluence_score`, ocena SHADOW, API). Wejścia championów ≤ 1.2.0 są identyczne. **Neutralne** do retreningu legacy ML.
+  (`confluence_score`, ocena SHADOW, API). Wejścia championów ≤ 1.2.0 są identyczne. Jedna wartość mapy trafia też do agenta:
+  `poc_migration_bins` profilu sesji PMW-IND jest null zamiast 0 w pierwszych < 4 świecach sesji (I0837; `zones/dsvie.py`,
+  `indicators/profile.py`, narzędzie `get_pmw_indicators` w `agent/tools.py`). **Neutralne** dla bramek deterministycznych (do
+  retreningu legacy ML); wejście agenta – jak I0757 (§2.1): przy skonfigurowanym agencie i polityce VETO jego oceny, a więc weta,
+  mogą się zmienić w obie strony (§1).
 - **Lab, SI, MM (D23 = I0161, D14 = I0153, I0072, I0787, I0855, I0811, I0357):**
   - D23: Markov TEST_ONLY nie jest wczytywany do komórki SI;
   - I0072: model lab syntetyczny znika z migawki Quant na REAL, a jako REQUIRED blokuje;
@@ -692,9 +700,17 @@ Bisekcja:
 |---|---|---|
 | `c84df03` | I0750 – reaktywacja nie wydłuża okna | +6 / −8 |
 | `749b636` | I0752 – zamknięcie poza opublikowanym poziomem unieważnia setup | +21 / −17 |
-| `c087f25` | I0749 | +1 / −1 |
+| `c087f25` | I0749 – wersja pośrednia (zawieszenie zmieniało `selected`), zastąpiona przez `913c4bc` | +1 / −1 |
 
 Pozostałe commity grupy nie zmieniają wyniku.
+
+Wynik +1 / −1 dla I0749 zmierzono na wersji pośredniej `c087f25`, w której zawieszenie ustawiało `selected` na None. Zestawienie
+bisekcji (`golden_path_A_change.md`) nie wymienia osobno poprawki recenzji `913c4bc`, która jest w historii punktu porównania
+`0e59786` (`git merge-base --is-ancestor 913c4bc 0e59786`). Po `913c4bc` z I0749 zostaje tylko blokada PERMISSION:
+`git diff c8277f4 0e59786 -- backend/masterquo/strategies/selector.py` dodaje tylko nakładkę `suspended` (`_suspend`: „`selected`,
+the challenger, the log and reason_codes are untouched”), a `tools/replay_strategies.py` pola `suspended` nie czyta. Według
+decision_impact I0749 replay ścieżki A z selektorem gałęzi docelowej jest identyczny („Golden_impact I0749: brak”), a według
+decision_impact I0750 różnica golden „nie wynika z I0749”.
 
 **Mechanizm.** Setupy unieważnione i wygasłe przestają zajmować wybór selektora. Selektor, którego reguły się nie zmieniły, wybiera wtedy
 inne ważne potwierdzone setupy. Żadna bramka wejścia nie jest poluzowana. Wejście w setup unieważniony albo po jego oknie przestaje być
@@ -718,8 +734,8 @@ git revert cfe300b c84df03 749b636
   krokach jest identyczny ze stanem sprzed `c84df03`. W `tests/test_arch146_w2_strategies_analysis.py` kroki `c84df03` i `749b636` dają
   konflikt, który trzeba rozwiązać ręcznie (usunąć testy I0750 / I0752, zostawić pozostałe), a potem `git revert --continue`.
 - Samo `git revert c84df03 749b636` daje konflikt także w `tracker.py`, bo `cfe300b` zmienia ten sam blok.
-- To nie jest powrót 1:1 do bazy: część różnicy wyborów (+1 / −1) pochodzi z I0749 (`c087f25`), który zostaje.
-- Po cofnięciu trzeba ponownie uruchomić `tools/golden_run.py replay` i `compare` z bazą.
+- I0749 zostaje, ale według decision_impact I0749 i I0750 nie zmienia replayu (wyżej). Zgodność z bazą po cofnięciu trzeba
+  potwierdzić ponownym `tools/golden_run.py replay` i `compare` z bazą.
 
 Wycofanie przywraca błąd: bot znów może wejść w setup unieważniony.
 
@@ -768,7 +784,7 @@ Kategorie powodów S0:
 
 ### 4.3 Fala 2: 25 pozycji NIE_NAPRAWIONYCH z dopiskiem S0
 
-| Klucz | Sprawa | Dlaczego S0 | Co wdrożono neutralnie / do decyzji |
+| Klucz (duplikaty) | Sprawa | Dlaczego S0 | Co wdrożono neutralnie / do decyzji |
 |---|---|---|---|
 | I0849 | Etykiety swingów sprzed rozgrzania ATR zależą od ATR ostatniego baru | nowe wejście (SH): trend SH z `structure_v2` | brak; decyzja o zmianie etykiet swingów |
 | I0827 | Stały `structure_key 'KAMA_FLIP:pending'` – S02 po pierwszym wygaśnięciu nie publikuje WATCH/EARLY | nowe wejście (nowe setupy S02 w rankingu) | brak; decyzja, czy rozdzielić `structure_key` kolejnych epizodów S02 (nowe setupy w rankingu, razem z I0863 i I0829) |
@@ -799,7 +815,7 @@ Kategorie powodów S0:
 
 Fala 2 ma 16 takich pozycji: 14 NAPRAWIONYCH i 2 JUŻ_NAPRAWIONE. Do tego dochodzą D1 i D4 z §4.2.
 
-| Klucz | Wdrożono | Nie wdrożono (S0) |
+| Klucz (duplikaty) | Wdrożono | Nie wdrożono (S0) |
 |---|---|---|
 | I0015, I0562 | pokryte przez D4: jedna fabryka kandydata SH, FEAT-1 bit w bit, HOLD = OR | ocena kandydata SH koordynatora wyłącznie z reżimem, bez OR z oceną bez reżimu (D4 przewidywał ją za flagą zgodności, domyślnie OFF), oraz podbicie wersji cech, przy którym aktywny artefakt staje się INCOMPATIBLE i ASSIST się wyłącza – obie mogą zdjąć MODEL_QUANT_HOLD. Osobno, poza S0: rekonstrukcja TabICL bez `market_regime` (`quant/tabicl.py`) to pozostałość prezentacyjna (confidence, wpływ PRESENTATION, poza werdyktem), neutralna dla decyzji i niezmieniana |
 | I0101 | uszkodzony `history.json` Centrum Treningowego nie przerywa startu (plik zachowany jako `.corrupt-<czas>`) | tolerancja awarii konstruktorów usług (`_build`) – start dalej fail-closed |
@@ -822,9 +838,9 @@ Fala 2 ma 16 takich pozycji: 14 NAPRAWIONYCH i 2 JUŻ_NAPRAWIONE. Do tego dochod
 Pozycje fali 2 ze statusem NAPRAWIONY i klasą S2, w których `reason` opisuje część planu niewdrożoną jako S0, a istota zgłoszenia
 częściowo zostaje. W §2 są opisane tylko części wdrożone.
 
-| Klucz | Sprawa | Wdrożono | Nie wdrożono (S0) i dlaczego | Do decyzji |
+| Klucz (duplikaty) | Sprawa | Wdrożono | Nie wdrożono (S0) i dlaczego | Do decyzji |
 |---|---|---|---|---|
-| I0216 | Integralność artefaktu rodziny sprawdzana tylko przy aktywacji | `FamilyService._integrity` (`modelhub/families/service.py`) przed każdym liczeniem: zmieniony po aktywacji plik w SHADOW daje INCOMPATIBLE bez wczytania, w REQUIRED BLOCK | w roli ASSIST zmieniony plik (pickle) jest dalej wczytywany i liczony jak w 1.45 (`_artifact`, `predict`), rekord dostaje tylko pole `integrity_violation`. Fail-open: rekord INCOMPATIBLE zdjąłby wstrzymania ASSIST (SH READY→WAIT, MODEL_ASSIST_HOLD). Ryzyko szczątkowe: wczytanie zmienionego pickla | czy w ASSIST odrzucać zmieniony artefakt (zdejmuje HOLD), czy zostawić raport; do tego czasu ręcznie SHADOW / OFF albo ponowna aktywacja nienaruszonego artefaktu |
+| I0216 (I0219, I0221) | Integralność artefaktu rodziny sprawdzana tylko przy aktywacji | `FamilyService._integrity` (`modelhub/families/service.py`) przed każdym liczeniem: zmieniony po aktywacji plik w SHADOW daje INCOMPATIBLE bez wczytania, w REQUIRED BLOCK | w roli ASSIST zmieniony plik (pickle) jest dalej wczytywany i liczony jak w 1.45 (`_artifact`, `predict`), rekord dostaje tylko pole `integrity_violation`. Fail-open: rekord INCOMPATIBLE zdjąłby wstrzymania ASSIST (SH READY→WAIT, MODEL_ASSIST_HOLD). Ryzyko szczątkowe: wczytanie zmienionego pickla | czy w ASSIST odrzucać zmieniony artefakt (zdejmuje HOLD), czy zostawić raport; do tego czasu ręcznie SHADOW / OFF albo ponowna aktywacja nienaruszonego artefaktu |
 | I0834 | Aktywny checkpoint Granite obowiązuje dla wszystkich instrumentów / TF i od razu w ASSIST | `use_restriction CHECKPOINT_SCOPE`: REQUIRED (z ustawień TSFM i z `decision.required_models`) nie potwierdza prognozy spoza instrumentu / TF / horyzontu treningu | BASE dla par spoza zakresu (zmienia prognozy w obie strony, a więc wstrzymania ASSIST i wejścia Quant), przełączenie ról na OBSERVE przy aktywacji, wymóg zgodności dla ASSIST DIRECT_USER_REQUEST – nowe wejście / zdjęcie wstrzymań. Istota zgłoszenia (globalny checkpoint w ASSIST i w Quant) zostaje | jak ograniczyć dotrenowany checkpoint w ASSIST i w cechach Quant |
 | I0844 | Dotrenowany checkpoint Granite użyty poza horyzontem, TF i instrumentem treningu | `finetune_scope` w predykcji; REQUIRED poza zakresem dotrenowania nie potwierdza (wspólne z I0834) | odrzucanie prognoz FINETUNE_SCOPE (bez wartości) – zdjęłoby wstrzymania ASSIST i zmieniło wejścia Quant liczone dziś z prognozy dotrenowanej | razem z I0834 |
 | I0835 | `approval_ok` przepuszcza, gdy raportu dopuszczenia brak albo nie dotyczy instrumentu | REQUIRED bez raportu dopuszczenia (walidacja walk-forward) dla instrumentu wstrzymuje wejścia (ACTIVE MODEL_REQUIRED_UNAVAILABLE, SH WAIT) | ASSIST bez walidacji walk-forward działa jak dotąd – degradacja do OBSERVE zdjęłaby wstrzymania ASSIST | czy ASSIST bez raportu dopuszczenia ma dalej wstrzymywać |
