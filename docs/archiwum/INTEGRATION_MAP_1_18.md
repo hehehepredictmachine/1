@@ -1,3 +1,8 @@
+> **ARCHIWUM (Etap 5, Apollo23 1.46.1).** Dawny `INTEGRATION_MAP.md` z katalogu głównego, przeniesiony bez zmian treści (poniżej tej
+> ramki). Opisuje graf importów 1.18 (+ uzupełnienia 1.25) i nie odpowiada stanowi kodu po przebudowie. Aktualna mapa: `INTEGRATION_MAP.md`
+> w katalogu głównym (stan 1.46.1). Odwołania w tym tekście do `ARCHITECTURE.md` / `INTEGRATION_MAP.md` oznaczają dziś
+> `docs/archiwum/ARCHITECTURE_1_18.md` / `docs/archiwum/INTEGRATION_MAP_1_18.md`.
+
 # INTEGRATION_MAP – PepeMarketWizard 1.18 (+ uzupełnienia 1.25) · mapa zależności (DEPENDENCY_MAP), 26.10.2026
 
 Zastępuje opis 1.13. Źródła: statyczny graf importów (`ast`, 281 modułów `backend/`, importy modułowe i wewnątrz funkcji), okablowanie w

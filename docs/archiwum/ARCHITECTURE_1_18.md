@@ -1,3 +1,8 @@
+> **ARCHIWUM (Etap 5, Apollo23 1.46.1).** Dawny `ARCHITECTURE.md` z katalogu głównego, przeniesiony bez zmian treści (poniżej tej ramki).
+> Opisuje audyt 1.18 i nie odpowiada stanowi kodu po przebudowie. Aktualny opis: `ARCHITECTURE.md` (Apollo23 1.46.1 – architektura) i
+> `INTEGRATION_MAP.md` w katalogu głównym. Odwołania w tym tekście do `ARCHITECTURE.md` / `INTEGRATION_MAP.md` oznaczają dziś
+> `docs/archiwum/ARCHITECTURE_1_18.md` / `docs/archiwum/INTEGRATION_MAP_1_18.md`.
+
 # ARCHITECTURE – PepeMarketWizard 1.18 · audyt architektury (Faza A), 26.10.2026
 
 > **Stan 1.46 (przebudowa w toku):** ten dokument opisuje audyt 1.18. Aktualny stan, diagnoza i projekt docelowy: `docs/arch146/`
