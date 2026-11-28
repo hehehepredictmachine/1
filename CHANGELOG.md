@@ -26,8 +26,9 @@ Zasady:
   rollback / mode`, `trainhub` i `families` (poza `import-corpus`) wymagają jawnego `--instrument` (bez niego kod 2); niżej XAUUSD,
   dla BTC `--instrument BTC`:
   * **Quant w ASSIST (QFENCE).** Dotyczy tylko instalacji z jawnie włączonym ASSIST; domyślnie Quant działa w SHADOW.
-    * Aktywny MetaModel wytrenowany przed 1.46.1 wstrzymuje każde nowe wejście SH i ACTIVE (`QUANT_REVALIDATION_REQUIRED`), dopóki nie
-      zastąpi go model wytrenowany przez 1.46.1.
+    * Aktywny MetaModel wytrenowany przed 1.46.1 wstrzymuje każde nowe wejście SH i ACTIVE (`QUANT_REVALIDATION_REQUIRED`), dopóki
+      jego stare klucze nie znikną z `active` (rollback) po aktywacji modelu wytrenowanego przez 1.46.1 – nowy model jest zapisany pod
+      kluczem grupy `G…` i starych kluczy nie zastępuje.
     * Nowy model trenuje się wyłącznie na wierszach `PMW-QUANT-FEAT-4`. Potrzeba co najmniej DEV 300 + CAL 100 + TEST 100 wierszy na
       grupę, zwykle tygodnie.
     * Do tego czasu właściciel wybiera: zostawić wstrzymanie albo przejść na SHADOW
@@ -39,8 +40,11 @@ Zasady:
       aktywacji producenta.
     * Potem odczekać, aż w `training_evidence.groups[].missing` (`quant status`) będzie 0, i kolejno:
       1. `python -m masterquo quant train --instrument XAUUSD`;
-      2. `python -m masterquo quant activate --instrument XAUUSD --task <G…> --version <V>`;
-      3. `python -m masterquo quant rollback --instrument XAUUSD --task <stary task_hash>`, powtarzać, aż klucz zniknie z `active`;
+      2. `python -m masterquo quant activate --instrument XAUUSD --task <G…> --version <V>` – wersja ze statusem `VALIDATED_SHADOW`
+         z `python -m masterquo quant list --instrument XAUUSD`; inną `activate` odrzuca (`NOT_VALIDATED`, kod 3);
+      3. tylko po udanym kroku 2: `python -m masterquo quant rollback --instrument XAUUSD --task <stary task_hash>`, powtarzać, aż
+         klucz zniknie z `active`. Rollback bez nowego zwalidowanego modelu zostawia tryb ASSIST bez żadnych wstrzymań Quant (jak
+         SHADOW), a przy `quant:metamodel` w `decision.required_models` – BLOCK każdego nowego wejścia (MISSING);
       4. ewentualnie `python -m masterquo quant mode ASSIST --instrument XAUUSD --confirm`.
 
       Ten sam retrening zdejmuje ostrzeżenie D21.
@@ -230,25 +234,33 @@ Zasady:
 * **Testy (Etap 5; wszystkie wiersze z porażkami przed poprawką i ich przyczynami: `docs/arch146/ETAP5_RAPORT.md` §8):**
   * pełne testy i `--legacy` na 1.46.1 (`eb3d217`): 3896 testów, 1 porażka (skrót OpenAPI z numerem wersji w migawce bazy; test
     poprawiony w `af2d3db`) i 1 błąd (kolizja portu 8781 z równoległym przebiegiem; po poprawce oba moduły 23/23 OK osobno), lint OK;
+    zestaw `gold_candles` pominięty (`SKIPPED_NO_CANDLE_ENV` – brak `.venv_candles`; `forecast:gold_candles` sprawdził `models check`);
     legacy: OPERATIONAL 85/85, MACRO_GUARD 287/287, M04N 96/96, OFFLINE 47/48 (`BRIDGE_TESTS.py::test_40` importuje `tkinter`, jak w
     Etapie 0);
   * repozytorium po poprawkach testów paczek (`8b88291`): 3900 testów, 0 porażek, 33 pominięte, lint OK; po `372a72c` celowane
     moduły: 58 testów OK;
-  * rozpakowana paczka OWNER (po `6c6409e`, `8b88291`): 3900 testów, 0 porażek, 0 błędów, 60 pominiętych; przed poprawką 3 porażki +
-    4 błędy (pliki tylko z repozytorium);
-  * rozpakowana paczka KLIENTA (po `8b88291`): 3862 testy, 0 porażek, 0 błędów, 119 pominiętych; przed poprawką 27 porażek + 34 błędy
-    (edycja klienta bez licencji, brak plików OWNER_ONLY i plików repozytorium, 1 prawdziwy błąd testu – wątki po nieudanym `setUp`);
-    poprawki tylko w `tests/`;
-  * wcześniej: `505f75a` (po fazie 1 Etapu 4) 3864 testy, 0 porażek, 33 pominięte; testy API i strażników po fazie 2: 194 OK; golden
-    replay po fazie 1 i fazie 2 Etapu 4 identyczny;
+  * rozpakowana paczka OWNER zbudowana z `8b88291` (po `6c6409e`, `8b88291`): 3900 testów, 0 porażek, 0 błędów, 60 pominiętych;
+    przed poprawką 3 porażki + 4 błędy (pliki tylko z repozytorium);
+  * rozpakowana paczka KLIENTA zbudowana z `8b88291`: 3862 testy, 0 porażek, 0 błędów, 119 pominiętych; przed poprawką 27 porażek +
+    34 błędy (edycja klienta bez licencji, brak plików OWNER_ONLY i plików repozytorium, 1 prawdziwy błąd testu – wątki po nieudanym
+    `setUp`); poprawki tylko w `tests/`;
+  * rozpakowane finalne paczki wydania z `372a72c` (`PMW_BOOTSTRAP=0 python tools/run_tests.py`): OWNER 3902 testy, 0 porażek,
+    0 błędów, 60 pominiętych (w zapisie paczki OWNER zestaw `gold_candles` pominięty, jak wyżej); KLIENT 3864 testy, 0 porażek,
+    0 błędów, 118 pominiętych; lint OK. W paczce KLIENTA biegną i przechodzą zabezpieczenia Guard (401 / 421 / 403), kontrakt tras
+    EXECUTION (I0113) i redakcja klucza; przełączanie trybu po autoryzacji pominięte (402 bez licencji – zamierzone);
+  * wcześniej: `505f75a` (po fazie 1 Etapu 4) 3864 testy, 0 porażek, 33 pominięte (zestaw `gold_candles` pominięty, jak wyżej);
+    testy API i strażników po fazie 2: 194 OK; golden replay po fazie 1 i fazie 2 Etapu 4 identyczny;
   * `routes_inventory --check`: ZGODNE (522 trasy OWNER, 513 CLIENT); `doctor`: brak błędów krytycznych; `quant inventory`: 126
     komponentów, 126 sklasyfikowanych, brakujące 0;
-  * `migration_check` 1.46.0 → 1.46.1: 13/13 PASS (migracje bazy 27 → 29, powrót do 1.46.0 działa);
+  * `migration_check` 1.46.0 → 1.46.1: 13/13 PASS (migracje bazy 27 → 29, powrót do 1.46.0 działa) w przebiegu z 09:00, przed
+    podbiciem wersji `0025646` i przed fazą 2 Etapu 4 – testowany kod zgłaszał 1.46.0; na kodzie wydania 1.46.1 do ponowienia
+    (raport §8);
   * `check_requirements_win`, `go vet` / `go test`, `tsc` i `vite build`: OK; `integration_matrix`: 28/37 (macierz archiwalna UI 1.33);
   * `models check --smoke --live 60`, przebieg końcowy (`eb3d217`): DZIAŁA 115, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1,
     BŁĄD 0 (`docs/arch146/etap5/models_check_smoke_live.*`); wcześniejsze przebiegi wykryły 2 błędy samego narzędzia smoke:
     `analysis:montecarlo` (`bd0d842`) i `lab:TREE` (`33a18bc`).
-* **Paczki 1.46.1** (z `372a72c`; każda „weryfikacja OK”, `verify_release --all` OK dla wszystkich 4):
+* **Paczki 1.46.1** (z `372a72c`; każda „weryfikacja OK”, `verify_release --all` OK dla wszystkich 4; testy po rozpakowaniu
+  paczek OWNER i KLIENTA – wyżej):
   `Apollo23_1_46_1.zip` (SHA256 `aa3cf6849915635a4d41aff0ba8c83df7f4f658fd2f43774eaf70802cef8ab1f`),
   `Apollo23_KLIENT_1_46_1.zip` (`c2e78c6590117214dccae7863cb74f0a68655d37e239d135b3054a8bde75f5fe`),
   `Apollo23_DESKTOP_1_46_1.zip` (`de1764ec4ca2831c3ddf12662021d6f6e4521b9d21f288aeeac2d4d20e3c4649`),

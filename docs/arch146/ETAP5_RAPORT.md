@@ -5,8 +5,10 @@ Gałąź `claude/architektura-modele-146`, wersja **1.46.1**, stan na 2026-11-28
   zgłoszeniach (`items.json`), triażu (`triage_all.json`), werdyktach sceptyka bezpieczeństwa (`safety_verdicts.json`), statusie fali 2
   (`wave2_final_status.json`), wynikach Etapu 4 (`etap4_phase1_results.json`, `etap4_phase2_results.json`) i `git show eb3d217`;
 - fala 2a / 2b (§1), zmiana golden ścieżki A (§3, z `golden_path_A_change.md`), porównanie API (§5, I0086, z `api_cmp_krokB.md`),
-  wyniki kontroli (§8, z `CHECKS.md`), opisy obszarów Etapu 4 (§7, z `etap4_*_results.json`) oraz liczby z drzewa git (wersje legacy
-  ML, fallbacki I0119, handlery API, linie stosu wykresów, źródło ATR kandydata SH) – skrypt `etap5_numbers_r4.py`; długość
+  wyniki kontroli (§8, z `CHECKS.md`; dwa zastrzeżenia z zapisów przebiegów: pole `gold_candles` w JSON `run_tests` i wersja kodu w
+  `migration_check.log`; liczby wpisów paczek – `zipfile.ZipFile(...).namelist()` na `release/*_1_46_1.zip`), opisy obszarów
+  Etapu 4 (§7, z `etap4_*_results.json`) oraz liczby z drzewa git (wersje legacy ML, fallbacki I0119, handlery API, linie stosu
+  wykresów, źródło ATR kandydata SH) – skrypt `etap5_numbers_r4.py`; długość
   `create_app` i liczba tras `@app.*` w `api/app.py` na kolejnych rewizjach (AST) – skrypt `r6_create_app.py`;
 - commity Etapu 4 poza listami obszarów i scalenia (§1, §7) – `git log --format='%h %p|%s' | grep 'Etap 4'` bez `0dabc99` (fala 2b),
   porównane z listami `commits` w `etap4_*_results.json`;
@@ -40,7 +42,7 @@ Klasy bezpieczeństwa z triażu:
 | 2 | Projekt jednej architektury i 23 decyzje do zatwierdzenia (D1–D23). |
 | 3 | Weryfikacja każdego modelu: `python -m masterquo models check [--smoke] [--live S]` (`43_MODELE_KONTROLA.bat`), rejestr kanoniczny producentów (`quant/ids.py`), jeden moduł rejestrów aktywacji `registry_io`, naprawy modeli z testami. |
 | Triaż | 869 zgłoszeń: INV 545, AUDYT 161, ETAP1 140, ETAP2 23. Statusy: **OPEN 516**, DUPLICATE 168, NOT_A_BUG 140, ALREADY_FIXED 45. OPEN według klasy końcowej: **S1 276, S2 191, S0 49**. Przed werdyktem sceptyka było S1 279, S2 205, S0 32. Sceptyk ocenił 112 pozycji, a 17 podniósł do S0 (14 z S2, 3 z S1). |
-| Fala 1 | Decyzje D1–D23. **16 wdrożonych**: D1 tylko opisowo, D4 tylko wariant zaostrzający, D11 opisowo, D14 wariant (c), pozostałe (D5–D10, D12, D17, D18, D20, D21, D23) w wariancie (b). **2 wycofane jako S0**: D13 (commit `5c679ab`) i D22 (`772450a`; w triażu S2, klasę S0 nadał przegląd przy scaleniu fali 1). **5 bez zmian w kodzie**: D2 i D3 (S0, do decyzji), D15 (środowisko), D16 (z założenia bez zmian), D19 (informacja). |
+| Fala 1 | Decyzje D1–D23. **16 wdrożonych**: D1 tylko opisowo, D4 i D5 tylko wariant zaostrzający (D5: odmowa aktywacji i rollbacku przy roli ASSIST zamiast obniżenia roli do SHADOW z wariantu (b); ASSIST zapisany wcześniej zostaje, status pokazuje pole `assist_gate_violation`; `a4d4192`), D11 opisowo, D14 wariant (c), pozostałe (D6–D10, D12, D17, D18, D20, D21, D23) w wariancie (b). **2 wycofane jako S0**: D13 (commit `5c679ab`) i D22 (`772450a`; w triażu S2, klasę S0 nadał przegląd przy scaleniu fali 1). **5 bez zmian w kodzie**: D2 i D3 (S0, do decyzji), D15 (środowisko), D16 (z założenia bez zmian), D19 (informacja). |
 | Fala 2 | 31 grup, **479 pozycji**: 474 pozycje OPEN z triażu oraz P001–P004 i QFENCE dodane w trakcie fali. Fala 2a: 14 grup, 186 pozycji. Fala 2b (obszar chroniony i pliki fali 1): 17 grup, 293 pozycje. |
 | Etap 4 | 8 obszarów konsolidacji (faza 1: koszty, cechy i ledgery, trening, producenci, cykl i martwy kod, DQ; faza 2: composition root, routery API): 37 commitów w obszarach, do tego 2 poprawki recenzji po scaleniu spoza obszarów (`505f75a`, `23cdfb2`, obie zmieniają kod), 7 scaleń i poprawka testu podziału API po podbiciu wersji (`af2d3db`, tylko testy, wykonana w Etapie 5) – razem 47 commitów „Etap 4” w `git log`. Golden identyczny w każdym obszarze. 49 punktów `not_done` opisanych z powodem (§7). |
 | 5 | Kontrole końcowe (§8), poprawki testów (`af2d3db` – skrót OpenAPI po podbiciu wersji; `6c6409e`, `8b88291`, `372a72c` – testy w rozpakowanych paczkach; wszystkie tylko `tests/`), 4 paczki wydania 1.46.1 (§8), dokumentacja, ten raport, CHANGELOG 1.46.1. |
@@ -106,7 +108,8 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
      `producer_semantics = PMW-QUANT-PRODUCERS-2` w manifeście, wstrzymuje każde nowe wejście SH i ACTIVE (`MODEL_QUANT_HOLD`, powód
      `QUANT_REVALIDATION_REQUIRED`). Przy `quant:metamodel` w `decision.required_models` kod jest ten sam
      (`MODEL_QUANT_HOLD:quant:metamodel`), a wpływ to BLOCK zamiast HOLD (gałąź REQUIRED w `decision/coordinator.py`).
-     Każdy MetaModel sprzed tej wersji spełnia ten warunek. Bot w ASSIST nie otwiera więc nowych pozycji SH ani ACTIVE do retreningu.
+     Każdy MetaModel sprzed tej wersji spełnia ten warunek. Bot w ASSIST nie otwiera więc nowych pozycji SH ani ACTIVE do retreningu,
+     aktywacji nowego modelu i zdjęcia starych kluczy z `active` (rollback; „Wyjście z QFENCE” niżej).
      W SHADOW model działa jak dotąd.
    - **Stan.** CLI i API mają różne ścieżki pól:
      - `python -m masterquo quant status --instrument XAUUSD`: `revalidation_required.<instrument>` (QFENCE),
@@ -137,10 +140,18 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
    - **Wyjście z QFENCE** (szczegóły: `docs/quant/ROLLBACK.md`). Po aktywacji nowych paczek producentów odczekać, aż w
      `training_evidence.groups[].missing` (`quant status`) będzie 0, potem:
      1. `python -m masterquo quant train --instrument XAUUSD`;
-     2. `python -m masterquo quant list --instrument XAUUSD`;
-     3. `python -m masterquo quant activate --instrument XAUUSD --task <G…> --version <V>` – najpierw aktywacja nowego modelu;
-     4. dla każdego wpisu z `revalidation_required` (pole `task_hash`):
-        `python -m masterquo quant rollback --instrument XAUUSD --task <task_hash>`, powtarzać, aż klucz zniknie z `active`;
+     2. `python -m masterquo quant list --instrument XAUUSD` – wybrać nową wersję ze statusem `VALIDATED_SHADOW` (pola `versions[]`:
+        `task_hash` = klucz grupy `G…`, `version`, `status`). `quant train` zapisuje też wersje `VALIDATION_FAILED`;
+     3. `python -m masterquo quant activate --instrument XAUUSD --task <G…> --version <V>` – najpierw aktywacja nowego modelu. Wersję
+        z innym statusem niż `VALIDATED_SHADOW` `activate` odrzuca (`[ODMOWA] NOT_VALIDATED:<status>`, kod 3; `quant/metamodel.py`,
+        `activate`; `quant/cli.py`);
+     4. tylko po udanym kroku 3: dla każdego wpisu z `revalidation_required` (pole `task_hash`):
+        `python -m masterquo quant rollback --instrument XAUUSD --task <task_hash>`, powtarzać, aż klucz zniknie z `active`. Nowy model
+        jest zapisany pod kluczem grupy `G…` i starych kluczy nie zastępuje; wstrzymanie trwa, dopóki choć jeden stary klucz jest w
+        `active` (`fence_entry`). Rollback bez aktywnego nowego zwalidowanego modelu zdejmuje ostatnie zwalidowane klucze: tryb zostaje
+        zapisany jako ASSIST, ale `assist_active()` daje fałsz (`quant/service.py`), więc koordynator nie dostaje żadnego wpisu Quant –
+        znikają wszystkie wstrzymania Quant, nie tylko QFENCE (jak SHADOW). Przy `quant:metamodel` w `decision.required_models` brak
+        wpisu daje MISSING, czyli BLOCK każdego nowego wejścia;
      5. przy powrocie z SHADOW: `python -m masterquo quant mode ASSIST --instrument XAUUSD --confirm`.
 
      Dla BTC tak samo z `--instrument BTC`. Ten sam retrening usuwa ostrzeżenie D21 („wymaga retreningu/rewalidacji”).
@@ -205,12 +216,12 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
        korpusu jest REAL tylko wtedy, gdy REAL są wszystkie wiersze. Retrening na dotychczasowym korpusie daje więc artefakt
        UNKNOWN_SOURCE (SYNTHETIC_TEST, gdy korpus ma wiersz syntetyczny), który nie dostaje roli ASSIST.
      - `import-corpus` tylko dopisuje i pomija teksty, które już są w korpusie (skrót tekstu), więc ponowny import nie zmienia
-       oznaczenia starych wierszy. CLI nie ma polecenia do zmiany oznaczenia ani do wyczyszczenia korpusu (`families/cli.py`:
-       list, train, train-all, activate, use, rollback, import-corpus).
+       oznaczenia starych wierszy. CLI nie ma polecenia do zmiany oznaczenia ani do wyczyszczenia korpusu
+       (`modelhub/families/cli.py`: list, train, train-all, activate, use, rollback, import-corpus).
      - Kroki do roli ASSIST (korpus w całości REAL; bramka `ASSIST_GATE`: artefakt APPROVED na danych REAL):
        1. przy istniejącym korpusie przenieść (nie usuwać) plik `<dane>/model_families/_corpus/nlp_corpus.jsonl` w inne miejsce
-          (przy ustawionym `PMW_FAMILIES_DIR`: `$PMW_FAMILIES_DIR/_corpus/nlp_corpus.jsonl`; `families/nlp.py`, `corpus_path`);
-          korpus służy tylko do treningu, a prognoza na żywo czyta nagłówki z `news/`;
+          (przy ustawionym `PMW_FAMILIES_DIR`: `$PMW_FAMILIES_DIR/_corpus/nlp_corpus.jsonl`; `modelhub/families/nlp.py`,
+          `corpus_path`); korpus służy tylko do treningu, a prognoza na żywo czyta nagłówki z `news/`;
        2. `python -m masterquo families import-corpus --file <plik> --data-kind REAL_USER_DATA`;
        3. `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`;
        4. jeśli rola jest już ASSIST: `python -m masterquo families use --instrument XAUUSD --family NLP_SENTIMENT --use SHADOW`
@@ -337,7 +348,9 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
 ### 2.4 Modele i trening
 
 - **Rodziny modeli (D5 = I0144, D18 = I0157, I0216, I0396, I0417, I0470, I0395, I0192).** **Zaostrza**:
-  - D5: przy roli ASSIST aktywacja i rollback przyjmują tylko artefakt, który przechodzi bramkę ASSIST (APPROVED, dane REAL);
+  - D5 (wariant zaostrzający): przy roli ASSIST aktywacja i rollback przyjmują tylko artefakt, który przechodzi bramkę ASSIST
+    (APPROVED, dane REAL); rola nie jest obniżana, a ASSIST zapisany wcześniej na artefakcie bez bramki zostaje (pole
+    `assist_gate_violation` w statusie rodziny);
   - D18: rekord niesie `data_kind`, więc rodzina na syntetyce nie zasila cech Quant na rachunku REAL, a jej wstrzymanie ASSIST zostaje;
   - I0216: zmieniony po aktywacji plik artefaktu daje INCOMPATIBLE bez wczytania pliku (SHADOW) albo BLOCK (REQUIRED). W roli ASSIST
     zmieniony plik jest dalej wczytywany i liczony jak w 1.45, a rekord dostaje tylko pole `integrity_violation` (S0, §4.5);
@@ -353,7 +366,9 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   - I0050 i I0667: nowe paczki TH mają inne etykiety (więcej FLAT) i inne prawdopodobieństwa, ale dopiero po treningu i **ręcznej**
     aktywacji.
 
-  Przy REQUIRED **zaostrza**; poza tym zmienia tylko obserwacje.
+  Przy REQUIRED **zaostrza**; poza tym zmienia obserwacje i, po aktywacji nowych paczek, wejście Quant `fc:trainhub:*` (MetaModel
+  wytrenowany na kolumnach starych paczek dostaje inny rozkład tych kolumn, a w ASSIST zbiór HOLD może się zmienić w obie strony;
+  kolejność retreningu: §2.0 pkt 1).
 - **Legacy ML (D6 = I0145, D7 = I0146, I0048, I0061, I0731, I0788, I0789):**
   - D6: APPROX i syntetyka nigdy nie zostają championem, także w bocie;
   - D7: TEST_INSTALACJI nie aktywuje ML / Monte Carlo / master models;
@@ -376,7 +391,9 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
     SHADOW (reszta I0357 – S0, §4.5);
   - D14: notowania SI zapisywane jedną transakcją.
 
-  Modele SHADOW. **Zaostrza** przy REQUIRED, poza tym **neutralne**.
+  Modele SHADOW. **Zaostrza** przy REQUIRED, poza tym **neutralne** do retreningu; nowe modele lab (aktywowane przez runner) dają
+  inne `raw_score`, czyli inne wejście Quant `lab:<RODZINA>`, więc w ASSIST zbiór HOLD może się zmienić w obie strony (kolejność
+  retreningu: §2.0 pkt 1).
 - **I0066** – refaktor reguł dopuszczenia aktywacji prognoz i scalp bez zmiany zachowania. **Neutralne**.
 
 ### 2.5 Prognozy i scalp (SHADOW)
@@ -626,7 +643,7 @@ Kategorie powodów S0:
 | D1 (I0140) | tylko wariant opisowy (b): status `start_mode_effective = NOT_APPLIED`, opis pola, dokumentacja (`8b86f69`, `68f7b64`) | LIVE: (c) = start w AUTO_LIVE | jak I0091 |
 | D2 (I0141) | nie wdrożone | nowe wejście (O7 + podwójna prowizja w sizingu SH) | flaga `costs.unified_v2` razem z O2 |
 | D3 (I0142) | nie wdrożone | fail-open: semantyka `cost_price` zmienia etykiety Quant i progi HOLD | razem z D2 |
-| D4 (I0143) | tylko wariant zaostrzający (`e59da42`, `244fdc8`): FEAT-1 bit w bit, FEAT-3/FEAT-4 HOLD = OR oceny z reżimem i bez | fail-open w pełnej postaci (sceptyk: zdjęcie HOLD) | brak – pełna wersja nie jest potrzebna |
+| D4 (I0143) | tylko wariant zaostrzający (`e59da42`, `244fdc8`): FEAT-1 bit w bit, FEAT-3/FEAT-4 HOLD = OR oceny z reżimem i bez | fail-open w pełnej postaci (sceptyk: zdjęcie HOLD) | czy włączyć ocenę kandydata SH wyłącznie z reżimem (bez OR; zdejmuje HOLD – fail-open), za flagą domyślnie OFF, i czy podbić przy tym wersję cech (aktywny artefakt staje się INCOMPATIBLE, ASSIST się wyłącza – też zdejmuje HOLD); §4.4, I0015 / I0562. Bez tej decyzji zostaje wariant OR |
 | D13 (I0152) | wycofane (`5c679ab`); wariant bezpieczny z fali 2 też wycofany (`08a7481`); zostaje tylko szacunek kosztu `claude-fable-5-2` 8/40 USD poza budżetem (`status().cost_estimate_only`) | nowe wejście: (1) przy REQUIRED odpowiedź modelu zapasowego po odmowie daje PASS, czyli zlecenie otwierające, którego dziś nie ma; (2) przy domyślnym VETO wycena fable-5-2 wyczerpuje budżet dzienny (domyślnie 3 USD), a DAILY_BUDGET_EXHAUSTED daje AI_NO_VETO, więc wchodzą setupy, które agent by zawetował. Wariant bezpieczny fali 2 dało się obejść tak samo (`08a7481`): fallback odpowiadał wycenionym `claude-opus-5`, a zgodna odpowiedź spod VETO przechodziła jako PASS po przełączeniu na REQUIRED | dopisanie `claude-fable-5-2` do cennika i listy fallback wymaga jednocześnie decyzji o zachowaniu weta przy wyczerpanym budżecie (por. I0867) i o fallbacku przy REQUIRED; cache read fable-5-2 ma osobną cenę 0,20 USD/MTok |
 | D22 (I0162) | wycofane (`772450a`), test `TestEventGRUInputUnchangedD22`; triaż: S2, klasa S0 nadana przy scaleniu fali 1 (`772450a`), więc D22 nie należy do 49 pozycji OPEN S0 z triażu | nowe wejście: luzowało MODEL_REQUIRED_STALE i bez retreningu zmieniało wejście MetaModelu FEAT-1 i rodziny SEQ_GRU_EVENT | nowa wersja artefaktu Event GRU (cięcie od końca, nowy `feature_schema`) włączana jawnie (też I0362, §4.3) |
 
@@ -774,34 +791,49 @@ spoza obszarów, obie zmieniające kod, i 1 poprawka testu z Etapu 5:
 - kontrole wykonano w sobotę, gdy symulator jest zamknięty na weekend, dlatego kontrole z rynkiem uruchomiono z
   `MQ_FAKE_MARKET_ALWAYS_OPEN=1` (opisane w narzędziach).
 
+Wiersze tabeli przepisują `CHECKS.md`. Dwa zastrzeżenia pochodzą z zapisów samych przebiegów, bo `CHECKS.md` ich nie podaje:
+- pełne przebiegi `run_tests` nie objęły zestawu `gold_candles` (`tests/gold_candles`, osobny interpreter `.venv_candles`): zapisy
+  `testy_offline_505f75a.json` i `testy_offline_20261128T123610Z.json` (repozytorium) oraz `testy_offline_20261128T163223Z.json`
+  (finalna paczka OWNER) mają `gold_candles.status = SKIPPED_NO_CANDLE_ENV`, bo w środowisku testów nie było `.venv_candles`
+  (`tools/run_tests.py`, `run_candles`). Ścieżkę techniczną `forecast:gold_candles` (trening → artefakt → predykcja → kontrakt,
+  ścieżka na żywo; dane SYNTHETIC_TEST) sprawdził `models check` z `.venv_candles` z `env_all.sh`: DZIAŁA. Zestawu testów
+  `tests/gold_candles` to nie zastępuje;
+- `migration_check` biegł na kodzie sprzed podbicia wersji (wiersz w tabeli).
+
 | Kontrola | Polecenie | Wynik |
 |---|---|---|
-| Pełne testy offline (stan po Etapie 4 faza 1, `505f75a`) | `python tools/run_tests.py` | 3864 testy, 0 porażek, 33 pominięte, lint OK („WSZYSTKIE TESTY OFFLINE ZALICZONE”) |
+| Pełne testy offline (stan po Etapie 4 faza 1, `505f75a`) | `python tools/run_tests.py` | 3864 testy, 0 porażek, 33 pominięte, lint OK („WSZYSTKIE TESTY OFFLINE ZALICZONE”); zestaw `gold_candles` pominięty (`SKIPPED_NO_CANDLE_ENV` – brak `.venv_candles`) |
 | Golden replay po fazie 1 (`280b6f1`) i fazie 2 (`082575f`) | `tools/golden_run.py replay` + `compare` z `final_wave_cf5d941` | identyczne (`replay_A_strategies`, `replay_B_pack_summary`, `replay_B_pack_report`) |
 | Testy API + strażniki po fazie 2 | celowane (`test_arch146_e4_*`, architecture, tools_cli, platform_misc, platform_api, wf32) | 194 OK |
 | routes_inventory | `python tools/routes_inventory.py --check` | ZGODNE (522 trasy OWNER, 513 CLIENT) |
 | doctor | `python -m masterquo doctor` (tymczasowy katalog danych) | BRAK BŁĘDÓW KRYTYCZNYCH; uwagi środowiskowe: Linux, brak pakietu MetaTrader5 (tylko Windows), brak klucza Anthropic, model Claude nieustawiony |
 | quant inventory | `python -m masterquo quant inventory` | 126 komponentów, 126 sklasyfikowanych, z adapterem 58, NOT_APPLICABLE uzasadnione 60, brakujące 0; operacyjnie gotowe 0, zwalidowane 0 (świeża instalacja bez treningu – poprawny stan) |
-| migration_check (1.46.0 → 1.46.1) | `MQ_FAKE_MARKET_ALWAYS_OPEN=1 python tools/migration_check.py --old-ref ee5888a` | 13/13 PASS: 1.46.1 startuje na kopii danych 1.46.0, konfiguracja zachowana, strefy odtworzone, migracje bazy 27 → 29 zachowane, powrót do 1.46.0 działa (na kopii zapasowej i z `config.v1.bak.json`) |
+| migration_check (1.46.0 → 1.46.1) | `MQ_FAKE_MARKET_ALWAYS_OPEN=1 python tools/migration_check.py --old-ref ee5888a` | 13/13 PASS w przebiegu z 2026-11-28 09:00 (`migration_check.log`, 09:00:15): konfiguracja zachowana, strefy odtworzone, migracje bazy 27 → 29 zachowane, powrót do 1.46.0 działa (na kopii zapasowej i z `config.v1.bak.json`). **Przebieg był przed podbiciem wersji `0025646` (11:19) i przed fazą 2 Etapu 4** (pierwszy jej commit `3dc336e` jest z 09:23): narzędzie wpisuje wersję nowego kodu (`version_of(ROOT)` w `tools/migration_check.py`), a log ma „1.46.0 startuje na kopii danych 1.46.0”, czyli testowany kod zgłaszał jeszcze 1.46.0. Od `505f75a` (ostatni commit przed 09:00) do `372a72c` (źródło paczek wydania) 7 commitów zmieniło `backend/masterquo` (46 plików, +5295 / −4078; m.in. `3dc336e`, `cef74ea`, `23cdfb2`, `0025646`). `CHECKS.md` opisuje ten przebieg jako „1.46.1 startuje na kopii danych 1.46.0”. Na kodzie wydania 1.46.1 przebiegu nie ma – do ponowienia (`MQ_FAKE_MARKET_ALWAYS_OPEN=1 python tools/migration_check.py --old-ref ee5888a` na HEAD 1.46.1; oczekiwane „1.46.1 startuje na kopii danych 1.46.0”) |
 | check_requirements_win | `python tools/check_requirements_win.py` | OK (wszystkie pliki requirements, cp312 i cp313) |
 | Go (desktop) | `go vet ./...`, `go test ./...` | OK |
 | Frontend | `npx tsc --noEmit`, `npm run build` (vite) | OK; `frontend/dist` przebudowany i zacommitowany |
 | integration_matrix | `python tools/integration_matrix.py --check` | 28/37 – brakujące to wyłącznie strony/testy UI 1.33 usunięte przy przebudowie interfejsu 1.42 (macierz archiwalna, opisane w narzędziu) |
 | models check (smoke + live 60 s, środowiska modeli i oficjalne wagi) | `python -m masterquo models check --smoke --live 60` (`env_all.sh`) | **końcowy (`eb3d217`): DZIAŁA 115, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, BŁĄD 0** (`docs/arch146/etap5/models_check_smoke_live.json` / `.md`). Wcześniejsze przebiegi wykryły 2 błędy samego narzędzia smoke (nie modeli): `analysis:montecarlo` – smoke sprzed wariantu opisowego D11 (poprawka `bd0d842`); `lab:TREE` – `float(p or -1)` traktował `raw_score` 0.0 jak brak (poprawka `33a18bc`, test `TestSmokeZeroIsAValue`) |
-| Pełne testy + `--legacy` na 1.46.1 (`eb3d217`) | `python tools/run_tests.py --legacy` | główny zestaw 3896 testów: **1 porażka** – skrót OpenAPI z numerem wersji w migawce bazy (podbicie 1.46.0 → 1.46.1; test poprawiony w `af2d3db`: skrót bez `info.version` i osobno wersja == `APP_VERSION`) i **1 błąd** – kolizja portu 8781 (równoległy przebieg testów paczki – błąd organizacji kontroli); po poprawce oba moduły (`test_arch146_e4_api_split`, `test_wf32_api`) 23/23 OK osobno; lint OK. Legacy: OPERATIONAL 85/85, MACRO_GUARD 287/287, M04N 96/96, OFFLINE 47/48 – jedyny błąd `vendor/legacy_core/BRIDGE_TESTS.py::test_40` importuje `tkinter` (brak w Pythonie tego Linuksa), identycznie jak w Etapie 0; kod `vendor/` bez zmian |
+| Pełne testy + `--legacy` na 1.46.1 (`eb3d217`) | `python tools/run_tests.py --legacy` | główny zestaw 3896 testów: **1 porażka** – skrót OpenAPI z numerem wersji w migawce bazy (podbicie 1.46.0 → 1.46.1; test poprawiony w `af2d3db`: skrót bez `info.version` i osobno wersja == `APP_VERSION`) i **1 błąd** – kolizja portu 8781 (równoległy przebieg testów paczki – błąd organizacji kontroli); po poprawce oba moduły (`test_arch146_e4_api_split`, `test_wf32_api`) 23/23 OK osobno; lint OK; zestaw `gold_candles` pominięty (`SKIPPED_NO_CANDLE_ENV` – brak `.venv_candles`). Legacy: OPERATIONAL 85/85, MACRO_GUARD 287/287, M04N 96/96, OFFLINE 47/48 – jedyny błąd `vendor/legacy_core/BRIDGE_TESTS.py::test_40` importuje `tkinter` (brak w Pythonie tego Linuksa), identycznie jak w Etapie 0; kod `vendor/` bez zmian |
 | Testy offline w rozpakowanej paczce OWNER (bez `.git`) | `python tools/run_tests.py` w `Apollo23_1_46_1.zip` | **przed poprawką:** 3899 testów, **3 porażki + 4 błędy** – wszystkie: pliki tylko z repozytorium (`tools/research/`, `archive/`, `update_charts/`, `git ls-files`). **Po poprawce** (`6c6409e`, `8b88291` – wspólne warunki pominięcia w `tests/_env.py`: `CLIENT_EDITION`, `OWNER_FILES`, `GIT_REPO`, `repo_only`; paczka zbudowana z `8b88291`): 3900 testów, 0 porażek, 0 błędów, 60 pominiętych (+8 pominięć: 4 `tools/research`, 2 git, 1 `archive`, 1 `update_charts`), lint OK, „WSZYSTKIE TESTY OFFLINE ZALICZONE” |
-| Testy offline w rozpakowanej paczce KLIENTA (bez `.git`, bez plików OWNER, licencja zablokowana) | `python tools/run_tests.py` w `Apollo23_KLIENT_1_46_1.zip` | **przed poprawką:** 3862 testy, **27 porażek + 34 błędy** (deterministyczne – drugi osobny przebieg identyczny): API klienta bez licencji odpowiada 402 (zamierzone), brak plików OWNER, brak plików repozytorium; ten sam problem miała paczka klienta 1.46.0 (`run_tests` nie znał edycji klienta). Klasyfikacja 61 unikalnych porażek: 33 edycja KLIENTA bez licencji (402 z Guard `api/app.py`, silnik czeka na aktywację `runtime.py`, ekran licencji `LicenseGate.tsx`), 20 brak plików OWNER_ONLY, 7 pliki tylko z repozytorium, **1 prawdziwy błąd** – nieudany `setUp` `TestExecuteRouteSignalsPaper` zostawiał działające wątki `mt5-bridge` / `mt5-worker`, które zawyżały `tracemalloc` w `test_streaming_memory_bounded` (85 MB przy limicie ok. 34 MB; poprawka `8b88291`: `addCleanup` + test regresji). **Po poprawce** (paczka z `8b88291`): 3862 testy, 0 porażek, 0 błędów, 119 pominiętych, lint OK, „WSZYSTKIE TESTY OFFLINE ZALICZONE”. Recenzja niezależna: 0 uwag blokujących / poważnych, 4 drobne – wprowadzone w `372a72c` (zabezpieczenia Guard, kontrakt tras EXECUTION I0113 i redakcja klucza biegną także w paczce klienta). Kod produkcyjny, LIVE, licencja, Guard i edycje bez zmian (diff tylko `tests/`) |
+| Testy offline w rozpakowanej paczce KLIENTA (bez `.git`, bez plików OWNER, licencja zablokowana) | `python tools/run_tests.py` w `Apollo23_KLIENT_1_46_1.zip` | **przed poprawką:** 3862 testy, **27 porażek + 34 błędy** (deterministyczne – drugi osobny przebieg identyczny): API klienta bez licencji odpowiada 402 (zamierzone), brak plików OWNER, brak plików repozytorium; ten sam problem miała paczka klienta 1.46.0 (`run_tests` nie znał edycji klienta). Klasyfikacja 61 unikalnych porażek: 33 edycja KLIENTA bez licencji (402 z Guard `api/app.py`, silnik czeka na aktywację `runtime.py`, ekran licencji `LicenseGate.tsx`), 20 brak plików OWNER_ONLY, 7 pliki tylko z repozytorium, **1 prawdziwy błąd** – nieudany `setUp` `TestExecuteRouteSignalsPaper` zostawiał działające wątki `mt5-bridge` / `mt5-worker`, które zawyżały `tracemalloc` w `test_streaming_memory_bounded` (85 MB przy limicie ok. 34 MB; poprawka `8b88291`: `addCleanup` + test regresji). **Po poprawce** (paczka z `8b88291`): 3862 testy, 0 porażek, 0 błędów, 119 pominiętych, lint OK, „WSZYSTKIE TESTY OFFLINE ZALICZONE”. Recenzja niezależna: 0 uwag blokujących / poważnych, 4 drobne – wprowadzone w `372a72c`, żeby zabezpieczenia Guard, kontrakt tras EXECUTION I0113 i redakcja klucza biegły także w paczce klienta. Te gałęzie testów biegną tylko bez plików OWNER (`OWNER_FILES = False`, `tests/_env.py`); celowane moduły po `372a72c` (wiersz niżej) biegły w repozytorium, gdzie `licensing/owner.py` jest, a wykonał je dopiero przebieg finalnej paczki KLIENTA z `372a72c` (ostatni wiersz tabeli). Kod produkcyjny, LIVE, licencja, Guard i edycje bez zmian (diff tylko `tests/`) |
 | Repozytorium po poprawkach testów paczek (`8b88291`) | `python tools/run_tests.py` | 3900 testów, 0 porażek, 33 pominięte – lista pominiętych identyczna jak przed zmianą (33 = 33); lint OK; ruff na zmienionych plikach 54 → 53 uwagi, 0 nowych. Po uwagach recenzji (`372a72c`) celowane moduły `test_app_process`, `test_arch146_w2_tools_cli`, `test_audit_146_d_misc_5`: 58 testów OK |
+| Testy offline w rozpakowanych paczkach wydania 1.46.1 (finalne ZIP-y z `372a72c`, bez `.git`, po kolei) | `PMW_BOOTSTRAP=0 python tools/run_tests.py` w `Apollo23_1_46_1.zip`, potem w `Apollo23_KLIENT_1_46_1.zip` | **OWNER: 3902 testy, 0 porażek, 0 błędów, 60 pominiętych; KLIENT: 3864 testy, 0 porażek, 0 błędów, 118 pominiętych**; oba „WSZYSTKIE TESTY OFFLINE ZALICZONE”, lint OK; w zapisie paczki OWNER zestaw `gold_candles` pominięty (`SKIPPED_NO_CANDLE_ENV`). W paczce KLIENTA biegną (i przechodzą) `test_02_security` (Guard: 401 / 421 / 403), `TestExecutionRoutesGuarded` (I0113, atrapa edycji CLIENT) i `TestExportRedactsOwnerKey`; przełączanie trybu po autoryzacji pominięte (402 bez licencji – zamierzone) |
+
+Wiersze „Testy offline w rozpakowanej paczce OWNER / KLIENTA” dotyczą paczek zbudowanych z `8b88291` (z nich wynikły poprawki
+testów). Finalne paczki wydania z `372a72c`, opisane niżej, sprawdza ostatni wiersz tabeli.
 
 **Paczki wydania 1.46.1** (z `372a72c`; `tools/build_release.py`, `tools/build_release.py --edition client`,
 `tools/build_desktop.py`, `tools/build_desktop.py --edition client`; potem `python tools/verify_release.py --all`). 4 paczki, każda
 „weryfikacja OK (ścieżki, manifest, sekrety, plik .sha256)”, a `verify_release --all` OK dla wszystkich 4 (paczka klienta: bez plików
-OWNER_ONLY, ze znacznikiem `licensing/_edition.py`):
+OWNER_ONLY, ze znacznikiem `licensing/_edition.py`). Liczby plików są takie, jak wypisały narzędzia budowy, a te liczą inaczej:
+`build_release.py` – wszystkie wpisy zip, `build_desktop.py` – wiersze `MANIFEST_DESKTOP_SHA256.txt`, bez tego pliku:
 - `Apollo23_1_46_1.zip` – 1827 plików, 74 971 352 B, SHA256 `aa3cf6849915635a4d41aff0ba8c83df7f4f658fd2f43774eaf70802cef8ab1f`;
 - `Apollo23_KLIENT_1_46_1.zip` – 1820 plików, 74 937 914 B, SHA256 `c2e78c6590117214dccae7863cb74f0a68655d37e239d135b3054a8bde75f5fe`;
-- `Apollo23_DESKTOP_1_46_1.zip` – 2896 plików, 95 389 497 B, SHA256 `de1764ec4ca2831c3ddf12662021d6f6e4521b9d21f288aeeac2d4d20e3c4649`;
-- `Apollo23_DESKTOP_KLIENT_1_46_1.zip` – 2889 plików, 95 355 722 B, SHA256
-  `2e6c290d7dc1d2bb6203468e9fecc9db12b0e01cf7415d2558b060efeb642f5b`.
+- `Apollo23_DESKTOP_1_46_1.zip` – 2896 plików (wpisy w `MANIFEST_DESKTOP_SHA256.txt`; zip ma 2897 wpisów razem z tym plikiem),
+  95 389 497 B, SHA256 `de1764ec4ca2831c3ddf12662021d6f6e4521b9d21f288aeeac2d4d20e3c4649`;
+- `Apollo23_DESKTOP_KLIENT_1_46_1.zip` – 2889 plików (wpisy w `MANIFEST_DESKTOP_SHA256.txt`; zip ma 2890 wpisów razem z tym
+  plikiem), 95 355 722 B, SHA256 `2e6c290d7dc1d2bb6203468e9fecc9db12b0e01cf7415d2558b060efeb642f5b`.
 
 go-winres odświeżył zasoby exe (`desktop/rsrc_windows_amd64.syso`, wersja 1.46.1.0).
 
