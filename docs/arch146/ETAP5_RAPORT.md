@@ -6,7 +6,9 @@ Gałąź `claude/architektura-modele-146`, wersja **1.46.1**, stan na 2026-11-28
   (`wave2_final_status.json`), wynikach Etapu 4 (`etap4_phase1_results.json`, `etap4_phase2_results.json`) i `git show eb3d217`;
 - fala 2a / 2b (§1), zmiana golden ścieżki A (§3, z `golden_path_A_change.md`), porównanie API (§5, I0086, z `api_cmp_krokB.md`),
   wyniki kontroli (§8, z `CHECKS.md`), opisy obszarów Etapu 4 (§7, z `etap4_*_results.json`) oraz liczby z drzewa git (wersje legacy
-  ML, fallbacki I0119, handlery API, linie stosu wykresów, źródło ATR kandydata SH) – skrypt `etap5_numbers_r4.py`;
+  ML, fallbacki I0119, handlery API, linie stosu wykresów, źródło ATR kandydata SH) – skrypt `etap5_numbers_r4.py`; długość
+  `create_app` i liczba tras `@app.*` w `api/app.py` na kolejnych rewizjach (AST) – skrypt `r6_create_app.py`;
+- polecenia kroków operacyjnych (§2.0) – sprawdzone w kodzie (`training/runner.py`, CLI modułów) i w `--help`;
 - decyzje fali 1 – `ETAP2_PROJEKT.md` §7 i `git log` gałęzi (commity „D<n>”, wycofania D13 i D22);
 - komponenty NOT_IMPLEMENTED i NO_SPEC (§6) – `docs/quant/INVENTORY.json`.
 
@@ -95,33 +97,50 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
      (`MODEL_QUANT_HOLD:quant:metamodel`), a wpływ to BLOCK zamiast HOLD (gałąź REQUIRED w `decision/coordinator.py`).
      Każdy MetaModel sprzed tej wersji spełnia ten warunek. Bot w ASSIST nie otwiera więc nowych pozycji SH ani ACTIVE do retreningu.
      W SHADOW model działa jak dotąd.
-   - **Stan.** Pola `revalidation_required` (QFENCE), `metamodel.retrain_required` (D21) i `training_evidence` pokazują:
-     `python -m masterquo quant status --instrument XAUUSD` oraz `GET /api/v1/quant/status`.
+   - **Stan.** CLI i API mają różne ścieżki pól:
+     - `python -m masterquo quant status --instrument XAUUSD`: `revalidation_required.<instrument>` (QFENCE),
+       `retrain_required.<instrument>` (D21) i `training_evidence`; listy `revalidation_required` i `retrain_required` pokazuje też
+       `quant list --instrument XAUUSD`;
+     - `GET /api/v1/quant/status`: `metamodel.revalidation_required` (QFENCE; `revalidation_required` na najwyższym poziomie to tylko
+       znacznik prawda/fałsz), `metamodel.retrain_required` (D21) i `training_evidence`.
    - **Nowy model.** Trenuje się tylko na wierszach bieżącej wersji cech `PMW-QUANT-FEAT-4` (`features.CURRENT`). Każda grupa zadania
      potrzebuje co najmniej DEV 300 + CAL 100 + TEST 100 dojrzałych, oznaczonych wierszy (`training_evidence.missing`). Do tego czasu
      `quant train` odpowiada `INSUFFICIENT_EVIDENCE`, co według kodu trwa zwykle tygodnie.
    - **Decyzja właściciela na ten czas:**
      - zostawić ASSIST, czyli wstrzymanie wszystkich nowych wejść SH/ACTIVE;
      - albo przejść na SHADOW: `python -m masterquo quant mode SHADOW --instrument XAUUSD`. To zdejmuje wstrzymania Quant.
-   - **Wyjście z QFENCE po zebraniu wierszy** (szczegóły: `docs/quant/ROLLBACK.md`):
+   - **Wyjście z QFENCE po zebraniu wierszy** (szczegóły: `docs/quant/ROLLBACK.md`). Przy używanej paczce TrainHub TH_RF najpierw
+     retrening i aktywacja TrainHub (pkt 4, I0667), dopiero potem zbieranie wierszy FEAT-4 i trening:
      1. `python -m masterquo quant train --instrument XAUUSD`;
      2. `python -m masterquo quant list --instrument XAUUSD`;
      3. `python -m masterquo quant activate --instrument XAUUSD --task <G…> --version <V>` – najpierw aktywacja nowego modelu;
-     4. dla każdego klucza z `revalidation_required`: `python -m masterquo quant rollback --instrument XAUUSD --task <task_hash>`,
-        powtarzać, aż klucz zniknie z `active`;
+     4. dla każdego wpisu z `revalidation_required` (pole `task_hash`):
+        `python -m masterquo quant rollback --instrument XAUUSD --task <task_hash>`, powtarzać, aż klucz zniknie z `active`;
      5. przy powrocie z SHADOW: `python -m masterquo quant mode ASSIST --instrument XAUUSD --confirm`.
 
      Dla BTC tak samo z `--instrument BTC`. Ten sam retrening usuwa ostrzeżenie D21 („wymaga retreningu/rewalidacji”).
 2. **Kontekst wskaźników `indicator_context` (schemat `SCALP_INDICATOR_CONTEXT_V2`; I0163, I0164, I0168, I0180, I0784).** Stare artefakty
    abstynują (`ABSTAIN`), co jest obserwacją SHADOW, nigdy bramką.
-   - Retrening:
-     - `python -m masterquo indicator-context train --asset XAUUSD`;
-     - potem `python -m masterquo indicator-context activate --asset XAUUSD --run <RUN> --variant <V>`;
-     - albo `python -m masterquo training run --tasks indicator_context`.
+   - Retrening: `python -m masterquo indicator-context train --asset XAUUSD` albo
+     `python -m masterquo training run --tasks indicator_context`. Runner tylko trenuje (integracja zadania: ZAPISANY_DO_BADAN), a jego
+     krok aktywacji pomija kontekst wskaźników.
+   - Aktywacja zawsze ręczna, po każdej z tych dróg:
+     `python -m masterquo indicator-context activate --asset XAUUSD --run <RUN> --variant <V>`. Bez niej aktywny zostaje artefakt V1,
+     który dalej abstynuje (`FEATURE_SCHEMA_MISMATCH`).
    - Cykle replayu scalp zapisane przed I0163 nie mają pól `range_atr_m5` / `ref_close_bid`. Są liczone starą ścieżką i raport treningu
      pokazuje je jako `legacy_atr_rows` / `legacy_price_rows`.
-3. **Structure Intelligence – SpikingBrain (I0787).** Nowy profil enkodera zdarzeń. Stare artefakty są INCOMPATIBLE (model SHADOW).
-   Retrening: `python -m masterquo training run --tasks structure_intelligence` (`26_STRUCTURE_INTELLIGENCE.bat`).
+3. **Structure Intelligence – SpikingBrain (I0787).** Nowy profil enkodera zdarzeń (`MQ-SPIKE-ENC-1.1.0`). Stare artefakty są
+   INCOMPATIBLE (model SHADOW): prognoza SI abstynuje z `ARTIFACT_REJECTED`.
+   - Retrening: `python -m masterquo training run --tasks structure_intelligence` (runner uruchamia
+     `structure-intelligence pipeline`, który trenuje m.in. SpikingBrain BAR_EVENT_V1 i QUOTE_EVENT_V1, bez aktywacji) albo opcja 16
+     w `26_STRUCTURE_INTELLIGENCE.bat` (`structure-intelligence train … --families MQ_SPIKE_BRAIN_FINANCE_V1 --encoder BAR_EVENT_V1`;
+     opcja 17 – QUOTE_EVENT_V1).
+   - Potem ręczny wybór nowego kandydata jako SHADOW. Ani runner, ani menu `.bat` tego nie robią:
+     `python -m masterquo structure-intelligence select --asset XAUUSD --candidate-id <ID>` albo
+     `POST /api/v1/structure-intelligence/models/select`. `candidate_id` podaje wynik treningu (`candidates`) oraz
+     `python -m masterquo structure-intelligence report --asset XAUUSD --run <RUN>` (po samej opcji 16 wystarczy `--latest`).
+   - Do prognozy na żywo nadaje się kandydat BAR_EVENT_V1. Kandydat QUOTE_EVENT_V1 jest odrzucany przy wczytaniu (brak żywego
+     strumienia ticków). Bez wyboru wskaźnik SHADOW zostaje na starym kandydacie i SI dalej abstynuje.
 4. **Zalecane retreningi.** Nowa semantyka działa tylko w nowych modelach, a stare działają dalej z wejściem jak dotąd:
    - **Legacy ML** (`python -m masterquo training run --tasks ml`), z powodu kilku zmian:
      - cechy stref `MQ-FEAT-1.3.0` (I0837–I0843, I0865); champion `MQ-FEAT-1.2.0` dostaje wejście bez zmian;
@@ -132,14 +151,32 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
    - **TrainHub** – etykiety z poślizgiem na obu wypełnieniach (I0050), TH_RF z `class_weight` (I0667). Polecenia:
      `python -m masterquo trainhub train --instrument XAUUSD`, potem ręcznie
      `python -m masterquo trainhub activate --instrument XAUUSD --model-key <KEY> --version <V>`.
+     Kolejność przy używanej paczce TH_RF: najpierw `trainhub train` i `trainhub activate`, potem zbieranie wierszy FEAT-4 i
+     `quant train` (pkt 1). Kolumna `fc:trainhub:TH_RF:*:edge` jest cechą MetaModelu Quant, więc MetaModel wytrenowany przy starej
+     paczce RF dostałby po jej wymianie na żywo inny rozkład tej kolumny (I0667).
    - **Scalp ML / NSS / scalp A–C** – próbki bez znanej prowizji wykluczone (I0045), koszt przez `tick_value` (I0738), prowizja z eksportu
      w `17_TRENING_SCALP_ML.bat` (I0110). Polecenie: `python -m masterquo training run --tasks scalp_A,ml_scalp,neural_scalp`.
+     - Runner sam aktywuje tylko scalp A (z nim B, gdy run zapisał model setupu) i tylko run zwalidowany (jakość ZWALIDOWANY_SHADOW
+       albo CZESCIOWO_ZWALIDOWANY, profil PELNY_TRENING).
+     - ML scalp i NSS runner trenuje z `--activate none`, a CLI nigdy nie wybiera nowego modelu sam. Do wyboru ręcznie:
+       `python -m masterquo ml-scalp select --asset XAUUSD --side BUY|SELL --run <RUN> --role OBSERVE|SHADOW_GATE` oraz
+       `python -m masterquo neural-scalp select --asset XAUUSD --run <RUN> --role OBSERVE|SHADOW_GATE`. Bez tego w użyciu zostają
+       dotychczasowe modele.
    - **Lab** – nowa wersja protokołu sekwencji bez zer w miejscu NaN (I0855): `python -m masterquo training run --tasks lab`.
    - **NLP_SENTIMENT** – `data_kind` z pochodzenia korpusu (I0470):
      `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`, potem
-     `families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`.
+     `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`.
+     - Wiersze zaimportowane przed 1.46.1 (także w 1.46.0) nie mają znacznika pochodzenia i liczą się jako UNKNOWN_SOURCE, a pochodzenie
+       korpusu jest REAL tylko wtedy, gdy REAL są wszystkie wiersze. Retrening na dotychczasowym korpusie daje więc artefakt
+       UNKNOWN_SOURCE (SYNTHETIC_TEST, gdy korpus ma wiersz syntetyczny), który nie dostaje roli ASSIST.
+     - `import-corpus` tylko dopisuje i pomija teksty, które już są w korpusie, więc ponowny import nie zmienia oznaczenia starych
+       wierszy. Do roli ASSIST potrzebny jest korpus, w którym każdy wiersz zaimportowano przez
+       `python -m masterquo families import-corpus --file <plik> --data-kind REAL_USER_DATA`.
+     - Przy roli ASSIST `families activate` odmawia artefaktowi, który nie przechodzi bramki (`ASSIST_GATE`). Wtedy najpierw
+       `python -m masterquo families use --instrument XAUUSD --family NLP_SENTIMENT --use SHADOW`, potem activate.
    - **MetaModel Quant** (krok 1) obejmuje też nowe kolumny badawcze `rm:*` (I0803–I0806, I0858), klucz treningu per grupa META-2
-     (I0528), stałe hiperparametry GPR co 24 świece (I0357) i brak kolumny `fc:trainhub:TH_BASELINE` (I0642).
+     (I0528), stałe hiperparametry GPR co 24 świece (I0357) i brak kolumny `fc:trainhub:TH_BASELINE` (I0642). Przy używanym TH_RF
+     trenować go dopiero po aktywacji nowej paczki TrainHub (wyżej).
 
 ### 2.1 Ścieżka A (S01–S12), selektor i tracker
 
@@ -160,10 +197,11 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
 
 ### 2.2 SH (ścieżka B), pakiet 20 wariantów, koszyki
 
-- **Bramki wejścia SH (I0557, I0747, I0746, I0825, I0826, I0408, I0824).** Nowe wejścia SH w PAPER / AUTO_DEMO / AUTO_LIVE są wstrzymane:
-  - I0557: w oknie wydarzenia makro HIGH (`MACRO_EVENT_WINDOW`, przy domyślnym `risk.macro_block_high_impact=True`; przy
-    `macro_calendar_required=True` także bez kalendarza);
-  - I0747: gdy MT5 nie zwróci listy pozycji (WAIT);
+- **Bramki wejścia SH (I0557, I0747, I0746, I0825, I0826, I0408, I0824).** Nowe wejścia SH są wstrzymane:
+  - I0557 (PAPER / AUTO_DEMO / AUTO_LIVE): w oknie wydarzenia makro HIGH (`MACRO_EVENT_WINDOW`, przy domyślnym
+    `risk.macro_block_high_impact=True`; przy `macro_calendar_required=True` także bez kalendarza);
+  - I0747 (tylko AUTO_DEMO / AUTO_LIVE; w PAPER bot nie czyta pozycji obcych, więc bez zmian): gdy MT5 nie zwróci listy pozycji
+    na symbolu (WAIT);
   - I0746: po dziennej stracie liczonej od doby brokera w bieżącym trybie i rachunku;
   - I0825: przez pełne 30 min okna duplikatów.
 
@@ -320,7 +358,11 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   - I0810: limity strat od 00:00 UTC;
   - I0860: płaski zakres odrzucany.
 
-  Bez zleceń. **Zaostrza**.
+  Efekt drugiego rzędu I0737: zablokowany kandydat nie staje się READY_SHADOW, więc nie zajmuje slotu bramki „jeden cykl / cooldown”
+  (`scalp/service.py`). Późniejszy kandydat, który dziś czekałby na koniec tego cooldownu, może więc dostać READY_SHADOW, czyli
+  dodatkowy sygnał SHADOW dla użytkownika.
+
+  Bez zleceń. **Zaostrza** poza tym efektem drugiego rzędu.
 - **Kontekst wskaźników V2 (I0163, I0164, I0165, I0168, I0180, I0784, I0728, I0729):**
   - I0163, I0164, I0784: trening i serwowanie z tą samą ceną i ATR;
   - I0165: okno SAR jak w treningu;
@@ -549,7 +591,7 @@ Fala 2 ma 16 takich pozycji: 14 NAPRAWIONYCH i 2 JUŻ_NAPRAWIONE. Do tego dochod
 
 | Klucz | Wdrożono | Nie wdrożono (S0) |
 |---|---|---|
-| I0015, I0562 | pokryte przez D4: jedna fabryka kandydata SH, FEAT-1 bit w bit, HOLD = OR | rekonstrukcja TabICL bez `market_regime` (tylko prezentacja) |
+| I0015, I0562 | pokryte przez D4: jedna fabryka kandydata SH, FEAT-1 bit w bit, HOLD = OR | ocena kandydata SH koordynatora wyłącznie z reżimem, bez OR z oceną bez reżimu (D4 przewidywał ją za flagą zgodności, domyślnie OFF), oraz podbicie wersji cech, przy którym aktywny artefakt staje się INCOMPATIBLE i ASSIST się wyłącza – obie mogą zdjąć MODEL_QUANT_HOLD. Osobno, poza S0: rekonstrukcja TabICL bez `market_regime` (`quant/tabicl.py`) to pozostałość prezentacyjna (confidence, wpływ PRESENTATION, poza werdyktem), neutralna dla decyzji i niezmieniana |
 | I0101 | uszkodzony `history.json` Centrum Treningowego nie przerywa startu (plik zachowany jako `.corrupt-<czas>`) | tolerancja awarii konstruktorów usług (`_build`) – start dalej fail-closed |
 | I0120 | `snapshot_before` kopiuje pliki ustawień raz na wersję do `backups/pre-<wersja>/` | polecenie `rollback-config` (przywróciłoby `start_mode` / `live_autobind` / AUTO_SH) |
 | I0315 | blok `sh` w panelu z wartościami, które SH naprawdę czyta (profil DEFAULT) | przełączenie SH na profil skalibrowany (po walidacji edge z kosztami) |
@@ -569,7 +611,7 @@ Fala 2 ma 16 takich pozycji: 14 NAPRAWIONYCH i 2 JUŻ_NAPRAWIONE. Do tego dochod
 
 | Klucz | Klasa | Sprawa | Powód |
 |---|---|---|---|
-| I0086 | S1 | `api/app.py` to monolit (`create_app` ok. 3900 linii, 436 tras) | Fala 2 nie mogła tego zrobić: 7 innych grup edytowało równolegle `api/app.py`. **Zrobione w Etapie 4 (krok B):** 431 z 436 handlerów → `api/routes/` (35 modułów, 47 funkcji `register…`); w `api/app.py` zostało 5 (`/`, `/assets`, `/static`, `/api/v1/health`, `/api/v1/session`). Tabele tras (OWNER 522, CLIENT 513) i OpenAPI identyczne. Odpowiedzi 285 tras GET (jednorazowa sonda, w tym 42 z parametrami ścieżki; `/api/v1/zones/map` pominięta) identyczne poza polami zależnymi od czasu. Metod zapisujących (POST/PUT/DELETE) nie porównywano, a stały test podziału sprawdza tylko GET bez parametrów. |
+| I0086 | S1 | `api/app.py` to monolit (`create_app` ok. 4000 linii – 4027 w `c4fff77`, bazie podziału; 436 tras) | Fala 2 nie mogła tego zrobić: 7 innych grup edytowało równolegle `api/app.py`. **Zrobione w Etapie 4 (krok B):** 431 z 436 handlerów → `api/routes/` (35 modułów, 47 funkcji `register…`); w `api/app.py` zostało 5 (`/`, `/assets`, `/static`, `/api/v1/health`, `/api/v1/session`). W kroku B, czyli przed podbiciem wersji `0025646`, tabele tras (OWNER 522, CLIENT 513) i OpenAPI były identyczne z bazą. Hash OpenAPI zależy od wersji aplikacji (`FastAPI(..., version=APP_VERSION)` w `api/app.py`), więc w 1.46.1 różni się od bazy. Odpowiedzi 285 tras GET (jednorazowa sonda, w tym 42 z parametrami ścieżki; `/api/v1/zones/map` pominięta) identyczne poza polami zależnymi od czasu. Wyjątek: `/api/v1/zones/profiles` dała TIMEOUT 30 s po obu stronach, więc jej treści nie porównano. Metod zapisujących (POST/PUT/DELETE) nie porównywano, a stały test podziału sprawdza tylko GET bez parametrów. |
 | I0119 | S1 | Specyfikacja XAUUSD (point/tick 0.01, kontrakt 100) zaszyta jako fallback (zgłoszenie: 25 miejsc). Wyrażenie testu zapadkowego `3977bfb` znajduje 26 literalnych fallbacków w 19 plikach w chwili tego commitu (2026-11-24, w trakcie fali 2). Na końcu fali 2 (`cf5d941`) i w 1.46.1 to samo wyrażenie znajduje 21 w 16 plikach: 5 usunęły I0681/I0687 (`ab090df`, Monte Carlo: 3), I0476 (`c68f3b1`, `quant/adapters.py`) i I0025 (`93cf871`, `scalp/service.py`). Lista `KNOWN` w teście (26 w 19 plikach) działa jako górny limit | Migracja do jednego `symbol_spec` musi być bit w bit z golden A/SH i dotyka ścieżek TP/BE realnych pozycji. Jest tylko test zapadkowy, który pilnuje, żeby liczba fallbacków nie rosła (`3977bfb`). Pozycja zostaje otwarta. |
 
 ## 6. Komponenty NOT_IMPLEMENTED i NO_SPEC

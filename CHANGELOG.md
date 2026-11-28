@@ -21,7 +21,9 @@ Zasady:
 - golden replay ścieżki A i 20 wariantów SH jest identyczny z Etapem 0 poza jedną opisaną zmianą ścieżki A (niżej);
 - Etap 4 jest identyczny względem stanu po falach napraw.
 
-* **Kroki operacyjne po aktualizacji** (polecenia: `docs/arch146/ETAP5_RAPORT.md` §2.0):
+* **Kroki operacyjne po aktualizacji** (pełne opisy: `docs/arch146/ETAP5_RAPORT.md` §2.0). Polecenia `quant train / list / activate /
+  rollback / mode`, `trainhub` i `families` (poza `import-corpus`) wymagają jawnego `--instrument` (bez niego kod 2); niżej XAUUSD,
+  dla BTC `--instrument BTC`:
   * **Quant w ASSIST (QFENCE).** Dotyczy tylko instalacji z jawnie włączonym ASSIST; domyślnie Quant działa w SHADOW.
     * Aktywny MetaModel wytrenowany przed 1.46.1 wstrzymuje każde nowe wejście SH i ACTIVE (`QUANT_REVALIDATION_REQUIRED`), dopóki nie
       zastąpi go model wytrenowany przez 1.46.1.
@@ -29,24 +31,38 @@ Zasady:
       grupę, zwykle tygodnie.
     * Do tego czasu właściciel wybiera: zostawić wstrzymanie albo przejść na SHADOW
       (`python -m masterquo quant mode SHADOW --instrument XAUUSD`).
+    * Przy używanej paczce TrainHub TH_RF najpierw retrening i aktywacja TrainHub (niżej), dopiero potem zbieranie wierszy i
+      `quant train` (I0667: kolumna TH_RF jest cechą MetaModelu).
     * Potem kolejno:
-      1. `quant train`;
-      2. `quant activate --task <G…> --version <V>`;
-      3. `quant rollback --task <stary task_hash>`, powtarzać, aż klucz zniknie z `active`;
-      4. ewentualnie `quant mode ASSIST --confirm`.
+      1. `python -m masterquo quant train --instrument XAUUSD`;
+      2. `python -m masterquo quant activate --instrument XAUUSD --task <G…> --version <V>`;
+      3. `python -m masterquo quant rollback --instrument XAUUSD --task <stary task_hash>`, powtarzać, aż klucz zniknie z `active`;
+      4. ewentualnie `python -m masterquo quant mode ASSIST --instrument XAUUSD --confirm`.
 
       Ten sam retrening zdejmuje ostrzeżenie D21.
   * **Kontekst wskaźników (`SCALP_INDICATOR_CONTEXT_V2`).** Stare artefakty abstynują (ABSTAIN). Retrening:
-    `python -m masterquo indicator-context train --asset XAUUSD`, potem `indicator-context activate`. Zamiennie:
-    `python -m masterquo training run --tasks indicator_context`.
-  * **Structure Intelligence – SpikingBrain (I0787).** Stare artefakty są INCOMPATIBLE. Retrening:
-    `python -m masterquo training run --tasks structure_intelligence`.
+    `python -m masterquo indicator-context train --asset XAUUSD`, także przez `python -m masterquo training run --tasks indicator_context`.
+    Aktywacja zawsze ręczna, bo runner jej nie robi:
+    `python -m masterquo indicator-context activate --asset XAUUSD --run <RUN> --variant <V>`.
+  * **Structure Intelligence – SpikingBrain (I0787).** Stare artefakty są INCOMPATIBLE, a SI abstynuje (`ARTIFACT_REJECTED`).
+    * Retrening: `python -m masterquo training run --tasks structure_intelligence` albo opcja 16 w `26_STRUCTURE_INTELLIGENCE.bat`.
+    * Potem ręczny wybór nowego kandydata BAR_EVENT_V1 jako SHADOW:
+      `python -m masterquo structure-intelligence select --asset XAUUSD --candidate-id <ID>` (ID z wyniku treningu albo
+      `structure-intelligence report --asset XAUUSD --run <RUN>`). Bez tego SI dalej abstynuje.
   * **Zalecane retreningi** (nowa semantyka działa tylko w nowych modelach, stare dostają wejście jak dotąd):
-    * legacy ML – `training run --tasks ml` (cechy stref `MQ-FEAT-1.3.0`, koszt etykiet `MQ-COST-1.2.0`, walidacja `MQ-VALIDATION-1.1.0`);
-    * TrainHub – `trainhub train`, potem ręczny `trainhub activate`;
-    * scalp ML / NSS – `training run --tasks scalp_A,ml_scalp,neural_scalp`;
-    * lab – `training run --tasks lab`;
-    * NLP_SENTIMENT – `families train --family NLP_SENTIMENT`.
+    * legacy ML – `python -m masterquo training run --tasks ml` (cechy stref `MQ-FEAT-1.3.0`, koszt etykiet `MQ-COST-1.2.0`, walidacja
+      `MQ-VALIDATION-1.1.0`);
+    * TrainHub – `python -m masterquo trainhub train --instrument XAUUSD`, potem ręcznie
+      `python -m masterquo trainhub activate --instrument XAUUSD --model-key <KEY> --version <V>`;
+    * scalp ML / NSS – `python -m masterquo training run --tasks scalp_A,ml_scalp,neural_scalp`. Runner sam aktywuje tylko zwalidowany
+      scalp A; nowe modele ML scalp i NSS wybiera się ręcznie:
+      `python -m masterquo ml-scalp select --asset XAUUSD --side BUY|SELL --run <RUN> --role OBSERVE|SHADOW_GATE` i
+      `python -m masterquo neural-scalp select --asset XAUUSD --run <RUN> --role OBSERVE|SHADOW_GATE`;
+    * lab – `python -m masterquo training run --tasks lab`;
+    * NLP_SENTIMENT – `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`, potem
+      `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`. Rolę ASSIST dostanie tylko artefakt
+      z korpusu, którego każdy wiersz zaimportowano z `families import-corpus --file <plik> --data-kind REAL_USER_DATA`; wiersze
+      zaimportowane przed 1.46.1 liczą się jako UNKNOWN_SOURCE.
 * **`python -m masterquo models check [--smoke] [--live S]`** + `43_MODELE_KONTROLA.bat` – jedna kontrola zdrowia wszystkich modeli z rejestru
   kanonicznego: rejestr i jego deklaracja stanu, środowisko modelu, import, smoke (trening → artefakt → predykcja → kontrakt na danych
   SYNTHETIC_TEST, w folderze tymczasowym), ścieżka na żywo (Runtime demo na symulatorze, tryb PAPER/SIGNALS sprawdzany). Brak środowiska /
@@ -75,10 +91,11 @@ Zasady:
   BLOCKED_DATA (wcześniej READY); horyzonty READY mają kalibrację CALIBRATED_DEV.
   **Wymagany krok operacyjny – retrening MetaModelu Quant (D21):** cechy `fc:forecast:gold_candles:*` takich horyzontów są teraz maskowane,
   a MetaModel wytrenowany wcześniej widział w nich wartości. Schemat cech celowo NIE jest podbijany (model INCOMPATIBLE wyłączyłby ASSIST
-  i wszystkie HOLD-y Quant) – aktywny model działa dalej, a `quant status` / `quant list` / `/api/v1/quant/status` (`metamodel.retrain_required`)
-  pokazują „wymaga retreningu/rewalidacji (D21)”. Retrening: `python -m masterquo quant train --instrument XAUUSD` (najlepiej po zebraniu
-  w ledgerze Quant wierszy zapisanych po tej zmianie), potem `quant list` i `quant activate --instrument XAUUSD --task <H> --version <V>`
-  dla wersji VALIDATED_SHADOW; ostrzeżenie znika dla modelu wytrenowanego po zmianie.
+  i wszystkie HOLD-y Quant) – aktywny model działa dalej, a `quant status` i `quant list` (`retrain_required`) oraz
+  `/api/v1/quant/status` (`metamodel.retrain_required`) pokazują „wymaga retreningu/rewalidacji (D21)”. Retrening:
+  `python -m masterquo quant train --instrument XAUUSD` (najlepiej po zebraniu w ledgerze Quant wierszy zapisanych po tej zmianie), potem
+  `quant list` i `quant activate --instrument XAUUSD --task <H> --version <V>` dla wersji VALIDATED_SHADOW; ostrzeżenie znika dla modelu
+  wytrenowanego po zmianie.
   Fala 2b dodała dwie zmiany:
   * QFENCE: taki model w aktywnym ASSIST wstrzymuje każde nowe wejście aż do retreningu;
   * I0528: nowe modele mają klucz grupy `G…` w `--task`.
@@ -117,8 +134,8 @@ Zasady:
       potwierdzone sygnały 605 → 607);
     * S11/S12 handlują tylko z jawnie zapisanym przełącznikiem (I0852).
   * SH i pakiet 20 wariantów:
-    * nowe wejścia są wstrzymane w oknie wydarzenia makro HIGH (I0557), przy braku listy pozycji z MT5 (I0747), po dziennej stracie
-      liczonej od doby brokera (I0746) i przez pełne okno duplikatów (I0825);
+    * nowe wejścia są wstrzymane w oknie wydarzenia makro HIGH (I0557), przy braku listy pozycji z MT5 w AUTO_DEMO / AUTO_LIVE
+      (I0747), po dziennej stracie liczonej od doby brokera (I0746) i przez pełne okno duplikatów (I0825);
     * pakiet nie wchodzi na READY sprzed zmiany konfiguracji ani przy brakującym ATR M5 / EMA20 (I0819–I0822).
   * Ryzyko:
     * noga hedge, zlecenie w locie i wynik UNKNOWN zajmują miejsce we wspólnym `max_open_positions` (I0721, I0773, I0776);
@@ -151,6 +168,8 @@ Zasady:
   * Mogą dać więcej sygnałów albo inne wejścia niż dziś:
     * ścieżka A – wybór selektora po zwolnieniu go przez setup unieważniony albo wygasły (wyżej);
     * sygnały i tickety ręczne koszyków CRYPTO (MANUAL_ONLY, bez zleceń MT5; I0765, I0767, I0768);
+    * scalp SHADOW – efekt drugiego rzędu I0737: zablokowany kandydat nie zajmuje slotu cooldown, więc późniejszy kandydat może
+      dostać READY_SHADOW (sygnał SHADOW, bez zleceń);
     * nowe modele po retreningu i jawnej aktywacji albo promocji – zbiór wstrzymań może się zmienić w obie strony.
 * **Etap 4 – konsolidacja architektury bez zmiany zachowania.** 8 obszarów, 37 commitów, golden identyczny w każdym obszarze:
   * koszty: `costs/` (PMW-COSTS-1), 6 torów decyzyjnych przez jeden resolver, inwentarz `OUTSIDE_RESOLVER`;
@@ -201,8 +220,8 @@ Zasady:
     (nieaktualny smoke `analysis:montecarlo`, poprawiony w `bd0d842`); przebieg końcowy (po `33a18bc`): DZIAŁA 115,
     NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1, bez BŁĘDU (`docs/arch146/etap5/models_check_smoke_live.*`, commit `eb3d217`
     na gałęzi `claude/architektura-modele-146`);
-  * jeszcze niewykonane (do uzupełnienia): pełne testy i `--legacy` na 1.46.1, `migration_check` na 1.46.1, testy z rozpakowanych paczek,
-    `verify_release`.
+  * pełne testy i `--legacy` na 1.46.1, `migration_check` na 1.46.1, testy z rozpakowanych paczek, `verify_release`: wyników nie ma
+    jeszcze w zestawieniu kontroli Etapu 5 (do uzupełnienia razem z §8 raportu).
 
 ## 1.46.0 – Apollo23: audyt całego kodu, naprawy z testami regresji, eksportery danych
 
