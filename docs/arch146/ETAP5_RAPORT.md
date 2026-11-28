@@ -653,9 +653,11 @@ z `--instrument BTC`.
     danych (`paths.data_dir()`: `<root>/data` albo folder danych aplikacji Windows), a bot – w folderze z `.env`. Na przykład
     `families train` / `activate` / `use` / `import-corpus` zmieniały rodziny modeli i korpus NLP, których bot nie czyta,
     `montecarlo validate` zapisywał run i rejestr kalibracji Monte Carlo w `<domyślny folder>/montecarlo/<instrument>` (aktywował ją
-    tylko na danych REAL_USER_DATA z przewagą nad modelem bazowym, `montecarlo/validate.py`, `save`), `sh train` zapisywał raport
-    walidacji SH w `<domyślny folder>/sh/validation`, a `mm train / status / rollback` używały artefaktów master models z domyślnego
-    folderu (`mm/artifacts.py`, `mq_instruments.root("mm", …)`).
+    tylko na danych REAL_USER_DATA z przewagą nad modelem bazowym, `montecarlo/validate.py`, `save`), `sh train` na danych
+    rzeczywistych zapisywał raport walidacji SH w `<domyślny folder>/sh/validation` (bramka AUTO_LIVE wariantu SH) i promował model
+    `sh_tp_model` (`sh/train_cli.py`, `allow_promotion`; bez `--no-live-write`), `sh pack-replay` zapisywał pliki statusu wariantów
+    pakietu czytane przez katalog (bramka AUTO_LIVE pakietu; `PR.write(rep, live=…)`), a `mm train / status / rollback` używały
+    artefaktów master models i wskaźnika SHADOW z domyślnego folderu (`mm/artifacts.py`, `mq_instruments.root("mm", …)`).
   - **Kogo dotyczy:** launchery `31_MONTE_CARLO_WALIDACJA.bat` (`montecarlo validate`) i `35_RODZINY_MODELI.bat`
     (`families train-all`), opcje 7 i 8 w `32_CENTRUM_TRENINGU.bat` (`families list`, `families train-all`) oraz ręczne wywołania
     `python -m masterquo sh | mm | montecarlo | families …`. `44_MASTERMODELS_NATIVE.bat` też woła `mm`, ale tylko `mm export-fixtures`
@@ -668,7 +670,11 @@ z `--instrument BTC`.
   - **Bez zmian:** `models` (`models check`, `43_MODELE_KONTROLA.bat`) celowo dalej bez `.env` – pracuje na własnym tymczasowym
     folderze danych, a przy `--live` klucz Anthropic z `.env` dałby płatne wywołania agenta silnika demo (komentarz przy gałęzi
     `models` w `__main__.py`). Bot, decyzje handlowe, LIVE, nazwy poleceń i launchery bez zmian.
-  - Test regresji `TestDotenvInSubcommands`: przed poprawką 8 porażek, po poprawce OK (§8). **Neutralne** dla decyzji bota.
+  - Test regresji `TestDotenvInSubcommands`: przed poprawką 8 porażek, po poprawce OK (§8).
+  - **Neutralne** dla decyzji bota sama poprawka – reguły, progi i kod bota bez zmian. Skutek: od 1.46.1 ręczne `sh train`,
+    `sh pack-replay`, `mm train` oraz `families train / activate / use` (i launchery wyżej) przy `MASTERQUO_DATA_DIR` z `.env`
+    zapisują modele, raporty walidacji, statusy wariantów i wskaźniki w folderze bota, więc bot je czyta – tak jak wyniki tych samych
+    zadań uruchomionych z runnera treningu. Bramki AUTO_LIVE dalej działają tylko przy odblokowanym LIVE (Execution Lock bez zmian).
 
 ## 3. Zmiana golden ścieżki A
 

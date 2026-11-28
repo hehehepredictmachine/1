@@ -140,7 +140,8 @@ Zasady:
   i wszystkie HOLD-y Quant) – aktywny model działa dalej, a `quant status` i `quant list` (`retrain_required`) oraz
   `/api/v1/quant/status` (`metamodel.retrain_required`) pokazują „wymaga retreningu/rewalidacji (D21)”. Retrening:
   `python -m masterquo quant train --instrument XAUUSD` (najlepiej po zebraniu w ledgerze Quant wierszy zapisanych po tej zmianie), potem
-  `quant list` i `quant activate --instrument XAUUSD --task <H> --version <V>` dla wersji VALIDATED_SHADOW; ostrzeżenie znika dla modelu
+  `quant list --instrument XAUUSD` i `quant activate --instrument XAUUSD --task <G…> --version <V>` dla wersji VALIDATED_SHADOW
+  (klucz grupy `G…` z `quant list`; I0528); ostrzeżenie znika dla modelu
   wytrenowanego po zmianie.
   Fala 2b dodała dwie zmiany:
   * QFENCE: taki model w aktywnym ASSIST wstrzymuje każde nowe wejście aż do retreningu;
@@ -285,7 +286,9 @@ Zasady:
   (`44_MASTERMODELS_NATIVE.bat` woła tylko `mm export-fixtures` / `mm mathbench-export` z jawnym `--out`, bez folderu danych). Teraz
   wczytują `.env` jak pozostałe polecenia; zmienna ustawiona w środowisku dalej wygrywa. Dane zapisane wcześniej w domyślnym folderze
   zostają tam. `models` celowo bez `.env` (własny tymczasowy folder; przy `--live` klucz z `.env` dałby płatne wywołania agenta).
-  Bot, decyzje handlowe, LIVE i launchery bez zmian. Raport §2.9.
+  Bot, decyzje handlowe, LIVE i launchery bez zmian. Skutek: ręczne `sh train` (raport walidacji SH i promocja `sh_tp_model`),
+  `sh pack-replay` (statusy wariantów pakietu), `mm train` (wskaźnik SHADOW) i `families train / activate / use` przy folderze z
+  `.env` zapisują teraz w folderze bota, który je czyta – jak te same zadania z runnera treningu. Raport §2.9.
 * **Testy (Etap 5; wszystkie wiersze z porażkami przed poprawką i ich przyczynami: `docs/arch146/ETAP5_RAPORT.md` §8):**
   * pełne testy i `--legacy` na 1.46.1 (`eb3d217`): 3896 testów, 1 porażka (skrót OpenAPI z numerem wersji w migawce bazy; test
     poprawiony w `af2d3db`) i 1 błąd (kolizja portu 8781 z równoległym przebiegiem; po poprawce oba moduły 23/23 OK osobno), lint OK;
