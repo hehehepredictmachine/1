@@ -48,7 +48,7 @@ Klasy bezpieczeństwa z triażu:
 | Fala 1 | Decyzje D1–D23. **16 wdrożonych**: D1 tylko opisowo, D4 i D5 tylko wariant zaostrzający (D5: odmowa aktywacji i rollbacku przy roli ASSIST zamiast obniżenia roli do SHADOW z wariantu (b); ASSIST zapisany wcześniej zostaje, status pokazuje pole `assist_gate_violation`; `a4d4192`), D11 opisowo, D14 wariant (c), pozostałe (D6–D10, D12, D17, D18, D20, D21, D23) w wariancie (b). **2 wycofane jako S0**: D13 (commit `5c679ab`) i D22 (`772450a`; w triażu S2, klasę S0 nadał przegląd przy scaleniu fali 1). **5 bez zmian w kodzie**: D2 i D3 (S0, do decyzji), D15 (środowisko), D16 (z założenia bez zmian), D19 (informacja). |
 | Fala 2 | 31 grup, **479 pozycji**: 474 pozycje OPEN z triażu oraz P001–P004 i QFENCE dodane w trakcie fali. Fala 2a: 14 grup, 186 pozycji. Fala 2b (obszar chroniony i pliki fali 1): 17 grup, 293 pozycje. |
 | Etap 4 | 8 obszarów konsolidacji (faza 1: koszty, cechy i ledgery, trening, producenci, cykl i martwy kod, DQ; faza 2: composition root, routery API): 37 commitów w obszarach, do tego 2 poprawki recenzji po scaleniu spoza obszarów (`505f75a`, `23cdfb2`, obie zmieniają kod), 7 scaleń i poprawka testu podziału API po podbiciu wersji (`af2d3db`, tylko testy, wykonana w Etapie 5) – razem 47 commitów „Etap 4” w `git log`. Golden identyczny w każdym obszarze. 49 punktów `not_done` opisanych z powodem (§7). |
-| 5 | Kontrole końcowe (§8), poprawki testów (`af2d3db` – skrót OpenAPI po podbiciu wersji; `6c6409e`, `8b88291`, `372a72c` – testy w rozpakowanych paczkach; wszystkie tylko `tests/`), poprawka CLI `15ae875` (`.env` także w podpoleceniach `sh`, `mm`, `montecarlo` i `families`; §2.9), 4 paczki wydania 1.46.1 (finalne z `15ae875`, commit `309c5a7`; pierwszy komplet z `372a72c`, commit `f13e278`, zastąpiony; §8), dokumentacja, ten raport, CHANGELOG 1.46.1. |
+| 5 | Kontrole końcowe (§8), poprawki testów (`af2d3db` – skrót OpenAPI po podbiciu wersji; `6c6409e`, `8b88291`, `372a72c` – testy w rozpakowanych paczkach; wszystkie tylko `tests/`), poprawka CLI `15ae875` (`.env` także w podpoleceniach `sh`, `mm`, `montecarlo` i `families`; §2.9), instrukcje PDF 1.46.1 (`1cb994e`), 4 paczki wydania 1.46.1 (komplet końcowy z commitu z tym raportem – kod programu jak w `15ae875`; wcześniejsze komplety z `15ae875`, commit `309c5a7`, i z `372a72c`, commit `f13e278`, zastąpione; §8, Uzupełnienie 9), dokumentacja, ten raport, CHANGELOG 1.46.1. |
 
 **Fala 2 według statusu i klasy (final_safety)**
 
@@ -126,8 +126,8 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
 - fala 2, grupa `strategies_analysis`: I0750 i I0752 (tracker). I0749 w wersji końcowej nie zmienia replayu (§3, decision_impact
   I0749 i I0750);
 - Etap 4 w każdym obszarze: identyczny względem stanu po falach napraw (`final_wave_cf5d941`);
-- Etap 5: replay po fazie 1 (`280b6f1`), po fazie 2 (`082575f`) i na HEAD `15ae875`, z którego zbudowano finalne paczki, identyczny
-  (§8).
+- Etap 5: replay po fazie 1 (`280b6f1`), po fazie 2 (`082575f`) i na HEAD `15ae875` (kod programu w końcowych paczkach jest ten sam, §8 Uzupełnienie 9),
+  identyczny (§8).
 
 ## 2. Zmiany zachowania (S2) – co bot robi inaczej
 
@@ -955,10 +955,10 @@ Anthropic. Dziś sobota – symulator zamknięty w weekend, dlatego kontrole z r
 | Repozytorium po poprawkach testów paczek (8b88291) | `python tools/run_tests.py` | 3900 testów, 0 porażek, 33 pominięte – lista pominiętych identyczna jak przed zmianą (33 = 33); lint OK; ruff na zmienionych plikach 54 → 53 uwagi, 0 nowych; po uwagach recenzji (372a72c) celowane moduły test_app_process, test_arch146_w2_tools_cli, test_audit_146_d_misc_5: 58 testów OK |
 | Poprawka CLI: .env w podpoleceniach sh, mm, montecarlo, families (15ae875) | celowane + `python tools/run_tests.py` (worktree) | Błąd wykryty przy weryfikacji raportu: te 4 gałęzie `__main__.py` nie wołały _load_dotenv() – przy MASTERQUO_DATA_DIR w `<root>/.env` launchery 31_MONTE_CARLO_WALIDACJA.bat, 35_RODZINY_MODELI.bat, 44_MASTERMODELS_NATIVE.bat pracowały w domyślnym folderze danych zamiast w folderze bota. „models” celowo bez .env (check ustawia własny tymczasowy MASTERQUO_DATA_DIR; przy --live Runtime demo używa prawdziwego SecretStore – klucz Anthropic z .env oznaczałby płatne wywołania agenta). Test regresji TestDotenvInSubcommands: przed poprawką 8 porażek, po poprawce OK; pełny zestaw 3905 testów, 0 porażek, 33 pominięte, lint OK; niezależna recenzja: 0 uwag. Decyzje handlowe, LIVE, nazwy poleceń i launchery bez zmian |
 | Golden replay na HEAD 15ae875 | `tools/golden_run.py replay` + `compare` z final_wave_cf5d941 | identyczne (replay_A_strategies, replay_B_pack_summary, replay_B_pack_report) |
-| Paczki wydania 1.46.1 (finalne, z 15ae875) | `tools/build_release.py`, `--edition client`, `tools/build_desktop.py`, `--edition client` | 4 paczki, każda „weryfikacja OK (ścieżki, manifest, sekrety, plik .sha256)”: Apollo23_1_46_1.zip (1827 plików, 74 972 650 B, SHA256 0849f0a7951c8c029887b1cf06addf34aec7885fe61293eaa5cd0dbf0bf741b2), Apollo23_KLIENT_1_46_1.zip (1820 plików, 74 939 209 B, 8924c023886d1947d090e2e2781ecda067c335e17c42d79479b92454763febc2), Apollo23_DESKTOP_1_46_1.zip (2896 plików, 95 390 772 B, 32f5f1e2492595ca2fd45b3ae3091dbb47d59b7c67a60cc160d289d6b78d8cb2), Apollo23_DESKTOP_KLIENT_1_46_1.zip (2889 plików, 95 357 002 B, bc4bcb7dbc0948066c4ddf2e4b9a6d1a9f4b3e2b4a229d8918e97ad167768ac9). Liczba plików paczek DESKTOP = wpisy MANIFEST_DESKTOP_SHA256.txt (bez wiersza nagłówka; sam plik manifestu nie jest wpisany). Zasoby exe (desktop/rsrc_windows_amd64.syso, wersja 1.46.1.0) odświeżone przez go-winres przy pierwszej budowie (e0d2e85). Pierwszy komplet ZIP-ów 1.46.1 (z 372a72c, commit f13e278: aa3cf684…, c2e78c65…, de1764ec…, 2e6c290d…) zastąpiony po poprawce .env w CLI |
-| verify_release | `python tools/verify_release.py --all` | OK dla wszystkich 4 finalnych paczek 1.46.1 (paczka klienta: bez plików OWNER_ONLY, ze znacznikiem licensing/_edition.py) |
+| Paczki wydania 1.46.1 – drugi komplet (z 15ae875, commit 309c5a7; zastąpiony kompletem końcowym – Uzupełnienie 9) | `tools/build_release.py`, `--edition client`, `tools/build_desktop.py`, `--edition client` | 4 paczki, każda „weryfikacja OK (ścieżki, manifest, sekrety, plik .sha256)”: Apollo23_1_46_1.zip (1827 plików, 74 972 650 B, SHA256 0849f0a7951c8c029887b1cf06addf34aec7885fe61293eaa5cd0dbf0bf741b2), Apollo23_KLIENT_1_46_1.zip (1820 plików, 74 939 209 B, 8924c023886d1947d090e2e2781ecda067c335e17c42d79479b92454763febc2), Apollo23_DESKTOP_1_46_1.zip (2896 plików, 95 390 772 B, 32f5f1e2492595ca2fd45b3ae3091dbb47d59b7c67a60cc160d289d6b78d8cb2), Apollo23_DESKTOP_KLIENT_1_46_1.zip (2889 plików, 95 357 002 B, bc4bcb7dbc0948066c4ddf2e4b9a6d1a9f4b3e2b4a229d8918e97ad167768ac9). Liczba plików paczek DESKTOP = wpisy MANIFEST_DESKTOP_SHA256.txt (bez wiersza nagłówka; sam plik manifestu nie jest wpisany). Zasoby exe (desktop/rsrc_windows_amd64.syso, wersja 1.46.1.0) odświeżone przez go-winres przy pierwszej budowie (e0d2e85). Pierwszy komplet ZIP-ów 1.46.1 (z 372a72c, commit f13e278: aa3cf684…, c2e78c65…, de1764ec…, 2e6c290d…) zastąpiony po poprawce .env w CLI |
+| verify_release | `python tools/verify_release.py --all` | OK dla wszystkich 4 paczek 1.46.1 z 15ae875 (paczka klienta: bez plików OWNER_ONLY, ze znacznikiem licensing/_edition.py) |
 | Testy offline w rozpakowanych paczkach wydania 1.46.1 (pierwszy komplet ZIP-ów z 372a72c, bez .git, po kolei) | `PMW_BOOTSTRAP=0 python tools/run_tests.py` w Apollo23_1_46_1.zip, potem w Apollo23_KLIENT_1_46_1.zip | **OWNER: 3902 testy, 0 porażek, 0 błędów, 60 pominiętych; KLIENT: 3864 testy, 0 porażek, 0 błędów, 118 pominiętych**; oba „WSZYSTKIE TESTY OFFLINE ZALICZONE”, lint OK; w paczce KLIENTA biegną (i przechodzą) test_02_security (Guard: 401/421/403), TestExecutionRoutesGuarded (I0113, atrapa edycji CLIENT) i TestExportRedactsOwnerKey; przełączanie trybu po autoryzacji pominięte (402 bez licencji – zamierzone) |
-| Testy offline w rozpakowanych FINALNYCH paczkach 1.46.1 (ZIP-y z 15ae875, bez .git, po kolei) | `PMW_BOOTSTRAP=0 python tools/run_tests.py` w Apollo23_1_46_1.zip, potem w Apollo23_KLIENT_1_46_1.zip | **OWNER: 3905 testów, 0 porażek, 0 błędów, 60 pominiętych; KLIENT: 3867 testów, 0 porażek, 0 błędów, 118 pominiętych**; oba „WSZYSTKIE TESTY OFFLINE ZALICZONE”, lint OK; w obu paczkach biegnie (i przechodzi) nowy TestDotenvInSubcommands (3 testy) |
+| Testy offline w rozpakowanych paczkach 1.46.1 – drugi komplet (ZIP-y z 15ae875, bez .git, po kolei) | `PMW_BOOTSTRAP=0 python tools/run_tests.py` w Apollo23_1_46_1.zip, potem w Apollo23_KLIENT_1_46_1.zip | **OWNER: 3905 testów, 0 porażek, 0 błędów, 60 pominiętych; KLIENT: 3867 testów, 0 porażek, 0 błędów, 118 pominiętych**; oba „WSZYSTKIE TESTY OFFLINE ZALICZONE”, lint OK; w obu paczkach biegnie (i przechodzi) nowy TestDotenvInSubcommands (3 testy) |
 
 NIEZWERYFIKOWANY (nie da się tutaj): agent:claude (brak klucza Anthropic – kontrakt sprawdzony, wywołanie API nie), extind:IQ_GOLD_GANN i
 extind:IQ_STAR_LINES (natywne wskaźniki MQL5 Market – tylko terminal MT5 na Windows z licencją; sprawdzona strona bota na kopercie
@@ -973,11 +973,11 @@ Każdy punkt podaje swoje źródło.
 1. **Które paczki sprawdzają które wiersze** (`CHECKS.md` i `git log`):
    - wyniki „po poprawce” w wierszach „Testy offline w rozpakowanej paczce OWNER / KLIENTA” dotyczą paczek zbudowanych z `8b88291`
      (z tych przebiegów wynikły poprawki testów);
-   - pierwszy komplet ZIP-ów wydania zbudowano z `372a72c` (commit `f13e278`). Po poprawce CLI `15ae875` zastąpił go komplet finalny
-     (commit `309c5a7`);
+   - pierwszy komplet ZIP-ów wydania zbudowano z `372a72c` (commit `f13e278`). Po poprawce CLI `15ae875` zastąpił go drugi komplet
+     (commit `309c5a7`), a ten – komplet końcowy (punkt 9);
    - `git diff --stat f13e278 15ae875` obejmuje tylko `backend/masterquo/__main__.py` (wywołanie `_load_dotenv()` w gałęziach `sh`,
      `mm`, `montecarlo` i `families` w `main()` oraz komentarz przy gałęzi `models`) i `tests/test_arch146_w2_tools_cli.py`.
-2. **`migration_check` a kod finalnych paczek.** Przebieg 13/13 na 1.46.1 był na HEAD `f13e278` (`migration_check_1461.log`, 17:55).
+2. **`migration_check` a kod paczek.** Przebieg 13/13 na 1.46.1 był na HEAD `f13e278` (`migration_check_1461.log`, 17:55).
    Od `15ae875` różni go tylko zmiana z punktu 1. `tools/migration_check.py` uruchamia wyłącznie `masterquo serve --demo` i
    `masterquo stop`, a tych poleceń poprawka nie zmienia: wspólna ścieżka argparse wczytywała `.env` już wcześniej.
 3. **Zestaw `gold_candles` w `run_tests` nie biegł w żadnym przebiegu, którego zapis sprawdzono.** `tools/run_tests.py` (`run_candles`)
@@ -985,8 +985,8 @@ Każdy punkt podaje swoje źródło.
    „[candles]” wypisuje tylko wtedy, gdy zestaw naprawdę biegnie (także przy przekroczeniu czasu):
    - repozytorium `505f75a` i `eb3d217`: JSON `testy_offline_505f75a.json` i `testy_offline_20261128T123610Z.json` mają
      `gold_candles.status = SKIPPED_NO_CANDLE_ENV`;
-   - `15ae875` (`full_run.log`), pierwszy komplet ZIP-ów z `372a72c` (`pkgf_owner_tests.log`, `pkgf_client_tests.log`) i finalne
-     paczki z `15ae875` (`pkgf2_owner_tests.log`, `pkgf2_client_tests.log`): zapisy JSON zniknęły razem z katalogami przebiegów. W
+   - `15ae875` (`full_run.log`), pierwszy komplet ZIP-ów z `372a72c` (`pkgf_owner_tests.log`, `pkgf_client_tests.log`) i drugi
+     komplet z `15ae875` (`pkgf2_owner_tests.log`, `pkgf2_client_tests.log`): zapisy JSON zniknęły razem z katalogami przebiegów. W
      każdym z tych pięciu logów wiersz „[lint] OK” następuje bezpośrednio po „OK (skipped=…)”, a jedyny wiersz z „[candles]” pochodzi
      z atrapy testu `test_candles_timeout_is_reported`;
    - przebiegów z `8b88291` pod tym kątem nie sprawdzano.
@@ -999,12 +999,12 @@ Każdy punkt podaje swoje źródło.
    `pkgf2_client_tests.log`). W paczkach OWNER biegną 3 z 3 (`pkgf_owner_tests.log`, `pkgf2_owner_tests.log`).
 5. **Gałęzie testów edycji KLIENTA z `372a72c`** biegną tylko bez plików OWNER (`OWNER_FILES = False`, `tests/_env.py`). Celowane moduły
    po `372a72c` (wiersz „Repozytorium po poprawkach testów paczek”) biegły w repozytorium, gdzie `licensing/owner.py` jest. Te gałęzie
-   wykonały więc dopiero przebiegi rozpakowanych paczek KLIENTA: z pierwszego kompletu ZIP-ów i z kompletu finalnego.
+   wykonały więc dopiero przebiegi rozpakowanych paczek KLIENTA: z pierwszego i z drugiego kompletu ZIP-ów.
 6. **Paczki – sprawdzenie plików** (`zipfile` i `sha256sum` na `release/*_1_46_1.zip`, bloby git):
    - wpisy zip: `Apollo23_1_46_1.zip` 1827, `Apollo23_KLIENT_1_46_1.zip` 1820, `Apollo23_DESKTOP_1_46_1.zip` 2897,
      `Apollo23_DESKTOP_KLIENT_1_46_1.zip` 2890. `build_release.py` wypisuje liczbę wszystkich wpisów zip, a `build_desktop.py` liczbę
      wpisów `MANIFEST_DESKTOP_SHA256.txt` (2896 / 2889). Ten plik ma o jeden wiersz więcej (nagłówek), a sam nie jest w nim wpisany;
-   - rozmiary i SHA256 finalnych paczek zgadzają się z `CHECKS.md`, z plikami `.sha256` i z blobami git w `309c5a7`. W tych ZIP-ach
+   - rozmiary i SHA256 drugiego kompletu (z `15ae875`) zgadzają się z `CHECKS.md`, z plikami `.sha256` i z blobami git w `309c5a7`. W tych ZIP-ach
      `backend/masterquo/__main__.py` jest w wersji z `15ae875`, a `desktop/rsrc_windows_amd64.syso` w wersji z `e0d2e85`;
    - zastąpiony pierwszy komplet (bloby git w `f13e278`):
      - `Apollo23_1_46_1.zip` – 74 971 352 B, SHA256 `aa3cf6849915635a4d41aff0ba8c83df7f4f658fd2f43774eaf70802cef8ab1f`;
@@ -1023,3 +1023,15 @@ Każdy punkt podaje swoje źródło.
    `mm export-fixtures` i `mm mathbench-export` z jawnym `--out`; te polecenia nie używają folderu danych (`mm/fixtures.py`,
    `mm/mathbench.py`), więc dla tego launchera poprawka nie zmienia wyniku. Tego samego błędu dotyczyły natomiast opcje 7 i 8 w
    `32_CENTRUM_TRENINGU.bat` (`families list`, `families train-all`), których `CHECKS.md` nie wymienia.
+9. **Komplet końcowy paczek 1.46.1** (po weryfikacji raportu; źródło: `git diff`, `pdftotext`, commit `1cb994e`). Paczki z `15ae875`
+   miały w środku CHANGELOG sprzed wydania (sekcja „W toku”, wersja opisana jako 1.46.0, bez kroków operacyjnych 1.46.1 i QFENCE), nie
+   miały tego raportu, a instrukcje PDF z `docs/` podawały wersję 1.46.0 i nazwy plików `…_1_46_0.zip`. Dlatego:
+   - instrukcje PDF przebudowano generatorami (`tools/make_easy_guide.py`, `tools/make_manuals.py`, `tools/make_install_guide.py`) z
+     nowymi zrzutami interfejsu 1.46.1 (Playwright, serwer demo w edycji KLIENT, testowa para kluczy, bez edycji tekstu w DOM) – commit
+     `1cb994e`; `tests/test_install_guide.py` i `tests/test_audit_146_d_tools_1.py`: 29 testów OK;
+   - 4 paczki zbudowano ponownie z commitu zawierającego ten raport. Kod programu jest taki sam jak w `15ae875`: poza `release/` i
+     `MANIFEST_SHA256.txt` różnią się tylko `CHANGELOG.md`, `docs/arch146/ETAP5_RAPORT.md` i `docs/Instrukcja_*.pdf`;
+   - raport jest w paczce, więc nie może podać jej skrótu ani wyników testów tej paczki. SHA256 końcowych paczek, wynik
+     `verify_release --all`, porównanie zawartości ZIP-ów z drugim kompletem (plik po pliku) i wyniki testów offline w rozpakowanych
+     paczkach OWNER i KLIENTA są w `release/Apollo23_*_1_46_1.zip.sha256`, w `MANIFEST_SHA256.txt` i w opisie commitu wydania, który
+     następuje po tym raporcie.

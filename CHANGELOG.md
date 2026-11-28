@@ -303,7 +303,7 @@ Zasady:
   * rozpakowana paczka KLIENTA zbudowana z `8b88291`: 3862 testy, 0 porażek, 0 błędów, 119 pominiętych; przed poprawką 27 porażek +
     34 błędy (edycja klienta bez licencji, brak plików OWNER_ONLY i plików repozytorium, 1 prawdziwy błąd testu – wątki po nieudanym
     `setUp`); poprawki tylko w `tests/`;
-  * rozpakowane finalne paczki wydania z `15ae875` (`PMW_BOOTSTRAP=0 python tools/run_tests.py`): OWNER 3905 testów, 0 porażek,
+  * rozpakowany drugi komplet ZIP-ów z `15ae875` (kod jak w komplecie końcowym; `PMW_BOOTSTRAP=0 python tools/run_tests.py`): OWNER 3905 testów, 0 porażek,
     0 błędów, 60 pominiętych; KLIENT 3867 testów, 0 porażek, 0 błędów, 118 pominiętych; lint OK; w obu biegnie i przechodzi
     `TestDotenvInSubcommands` (3 testy);
   * rozpakowany pierwszy komplet ZIP-ów z `372a72c` (zastąpiony): OWNER 3902 testy, 0 porażek, 0 błędów, 60 pominiętych; KLIENT
@@ -323,14 +323,16 @@ Zasady:
   * `models check --smoke --live 60`, przebieg końcowy (`eb3d217`): DZIAŁA 115, NIEZWERYFIKOWANY 3, NO_SPEC 7, NOT_IMPLEMENTED 1,
     BŁĄD 0 (`docs/arch146/etap5/models_check_smoke_live.*`); wcześniejsze przebiegi wykryły 2 błędy samego narzędzia smoke:
     `analysis:montecarlo` (`bd0d842`) i `lab:TREE` (`33a18bc`).
-* **Paczki 1.46.1** – finalne, zbudowane z `15ae875` (commit `309c5a7`; każda „weryfikacja OK”, `verify_release --all` OK dla
-  wszystkich 4; testy po rozpakowaniu paczek OWNER i KLIENTA – wyżej):
-  `Apollo23_1_46_1.zip` (SHA256 `0849f0a7951c8c029887b1cf06addf34aec7885fe61293eaa5cd0dbf0bf741b2`),
-  `Apollo23_KLIENT_1_46_1.zip` (`8924c023886d1947d090e2e2781ecda067c335e17c42d79479b92454763febc2`),
-  `Apollo23_DESKTOP_1_46_1.zip` (`32f5f1e2492595ca2fd45b3ae3091dbb47d59b7c67a60cc160d289d6b78d8cb2`),
-  `Apollo23_DESKTOP_KLIENT_1_46_1.zip` (`bc4bcb7dbc0948066c4ddf2e4b9a6d1a9f4b3e2b4a229d8918e97ad167768ac9`); liczby plików i rozmiary:
-  raport §8. Pierwszy komplet z `372a72c` (commit `f13e278`; SHA256 `aa3cf684…`, `c2e78c65…`, `de1764ec…`, `2e6c290d…`) zastąpiono
-  po poprawce `.env` w CLI.
+* **Instrukcje PDF 1.46.1** (`1cb994e`): wszystkie cztery przebudowane generatorami – wersja 1.46.1 w stopce i w nazwach paczek
+  (dotąd 1.46.0 / `…_1_46_0.zip`), nowe zrzuty interfejsu 1.46.1 w instrukcji „Krok po kroku” i w zrzutach licencji (Playwright na
+  serwerze demo w edycji KLIENT, testowa para kluczy); kopie w `docs/` (trafiają do paczek) takie same jak w `release/`.
+* **Paczki 1.46.1** – komplet końcowy zbudowany z commitu z tym CHANGELOG, raportem `docs/arch146/ETAP5_RAPORT.md` i instrukcjami
+  PDF 1.46.1. Kod programu jak w `15ae875` (poza `release/` różnią się tylko `CHANGELOG.md`, `ETAP5_RAPORT.md` i `docs/Instrukcja_*.pdf`).
+  SHA256, `verify_release --all` i testy po rozpakowaniu tego kompletu: pliki `release/Apollo23_*_1_46_1.zip.sha256`,
+  `MANIFEST_SHA256.txt` i opis commitu wydania (plik w paczce nie może podać skrótu samej paczki). Zastąpione komplety: drugi, z
+  `15ae875` (commit `309c5a7`; SHA256 `0849f0a7…`, `8924c023…`, `32f5f1e2…`, `bc4bcb7d…`; każda „weryfikacja OK”, `verify_release
+  --all` OK, testy po rozpakowaniu – wyżej), i pierwszy, z `372a72c` (commit `f13e278`; `aa3cf684…`, `c2e78c65…`, `de1764ec…`,
+  `2e6c290d…`). Liczby plików i rozmiary: raport §8.
 
 ## 1.46.0 – Apollo23: audyt całego kodu, naprawy z testami regresji, eksportery danych
 
