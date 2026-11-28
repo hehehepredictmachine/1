@@ -12,7 +12,7 @@ jako alias zgodności. Stan opisany w tym raporcie sprawdzono w kodzie na `42a0f
 | pary krawędzi warstw w górę (`tests/data/layer_baseline.json` `count`) | 63 (`e4fd828`, `cf5d941`) | **50** |
 | tras w `create_app` w jednej funkcji (`api/app.py`, 4215 linii w `7ba7ab0`) | 436 | 5 w `api/app.py` (201 linii) + 431 w 35 modułach `api/routes/` |
 | tras API (OWNER / CLIENT) | 522 / 513 | 522 / 513 (bez zmian – kontrakt) |
-| torów kosztów przez jeden resolver | 0 | 6 (`costs.TRACKS`), 17 miejsc jawnie poza (`OUTSIDE_RESOLVER`) |
+| torów kosztów przez jeden resolver | 0 | 6 (`costs.TRACKS`), 17 miejsc jawnie poza (`OUTSIDE_RESOLVER`; inwentarz niepełny – §1) |
 | schematów cech z odciskiem wyjścia buildera | 0 | 29 (+ 6 opisanych bez odcisku) |
 | magazynów / adapterów w widoku ledgerów (`ledgers/view.py`: `stores()`, `ADAPTERS`, `AUX_ADAPTERS`) | 6 magazynów, 19 adapterów prognoz (fale napraw, bez `AUX_ADAPTERS`) | 15 magazynów, 19 + 11 adapterów |
 | id producentów w `quant/ids.PRODUCERS` | – | 126 |
@@ -55,7 +55,8 @@ obszarach i zebrane w §11.
   (EVALUATION_SH, `costs.extra_from_round_trip`, `evaluation/service.py:196`);
 * tor QUANT_LABEL – `quant/events.spec_from_candidate` (`cost_price`, `be_offset_price`) → `costs.label_cost` / `costs.be_offset`;
 * deklaracje: `costs.POLICIES` tylko do odczytu (6 torów, `costs/policy.py:176`) i inwentarz `costs.OUTSIDE_RESOLVER` (17 rekordów
-  `CostSite`, `costs/policy.py:214`) – test pilnuje, że znacznik wzoru każdego miejsca nadal jest w jego pliku.
+  `CostSite`, `costs/policy.py:214`) – test pilnuje, że znacznik wzoru każdego zadeklarowanego miejsca nadal jest w jego pliku (nie
+  pilnuje kompletności – uwagi recenzji niżej).
 
 **Dowód neutralności:** golden identyczny (`scratchpad/e4fix_golden/cmp.md`; recenzja: `scratchpad/review_e4costs_r3/golden/cmp.md`).
 Golden nie pokrywa torów ACTIVE / SH setup i sizing / scalp gate / evaluation / quant events, dlatego rozstrzygają testy
@@ -80,9 +81,16 @@ oraz zamrożone sumy sha256 wyników bazy (`tests/data/arch146_e4_costs_base.jso
 
 **Uwagi recenzji, które zostały (sprawdzone w kodzie 1.46.1):** inwentarz `OUTSIDE_RESOLVER` nie wymienia producentów `round_trip_price`
 zużywanych przez sizing SH spoza `sh/setup` (`sh/pack/engine.py:313` – spread poza kosztem + ograniczenie straty hedge;
-`sh/service.basket_setups` – sam spread) ani `sh/replay.py:304`, `ml/backfill._spread`, `ml/features` (cost_price do cech stref);
-`POLICIES['SH'].spread_policy = AS_COST` opisuje tylko producenta `sh/setup`; wpis `sh/replay.py` ma wspólny powód `_R_OUTCOME`
-(`costs/policy.py:199-202`, `:235-239`), który opisuje słownik scalp. Liczby się nie zmieniają – dotyczy dokładności deklaracji. Test
+`sh/service.basket_setups`, `sh/service.py:489-559` – sam spread, `SPREAD_ONLY`) ani kosztu hedge `sh/replay.py:304`
+(`hedge_cost_price=sp + 2 * slip`; wpis `sh/replay.py` w inwentarzu ma inny znacznik – prowizję), `ml/backfill._spread` (`ml/backfill.py:42`),
+`ml/features.py:321` (`cost_price` do cech stref) ani nieużywanego w kodzie produkcyjnym `quant/units.CostModel.price_cost_per_unit`
+(`quant/units.py:120`; wywołują go tylko testy `tests/test_quant_core.py`). Test inwentarza `test_outside_resolver_inventory_is_current`
+(`tests/test_arch146_e4_costs.py:135-153`) sprawdza, że znaczniki zadeklarowanych miejsc są w ich plikach i że 10 plików wskazanych
+w poprzedniej recenzji jest na liście (`assertLessEqual(review, …)`, `:151-153`) – nie sprawdza kompletności, więc nowy wzór kosztu w innym
+pliku przejdzie test; docstring `costs/policy.py:8-9` („`OUTSIDE_RESOLVER` lists the cost formulas that still compute their own cost”)
+przypisuje inwentarzowi kompletność, której nie ma. `POLICIES['SH'].spread_policy = AS_COST` opisuje tylko producenta `sh/setup`; wpis
+`sh/replay.py` ma wspólny powód `_R_OUTCOME` (`costs/policy.py:199-202`, `:235-239`), który opisuje słownik scalp. Liczby się nie
+zmieniają – dotyczy dokładności deklaracji. Test
 `TestFrozenAtBase` jest wrażliwy na zmianę pomocników innych testów i domyślnych ustawień (regeneracja wymaga commitu bazy). Commity
 pośrednie `b57caa7`…`fb45a97` mają czerwony `test_arch146_w2_training_ml…test_same_semantics_as_risk_engine` (naprawiony w `417c70b`).
 
@@ -102,8 +110,11 @@ pośrednie `b57caa7`…`fb45a97` mają czerwony `test_arch146_w2_training_ml…t
 **Dowód neutralności:** diff tylko w 5 plikach (`features/__init__.py`, `features/schemas.py`, `ledgers/__init__.py`, `ledgers/view.py`,
 test); ani `schemas.py`, ani `view.py` nie ma konsumenta w kodzie bota, API, CLI ani tools (sprawdzone: `ledgers.view` i
 `features.schemas` nie mają importera w `backend/` ani `tools/` – tylko testy; `tools/cycles.edges()`). Golden identyczny (`scratchpad/e4fix/golden/cmp.md`; recenzja `scratchpad/rev_e4_feat2/golden/cmp.md`); równość
-starego i nowego `view.py`: 19 adapterów na 7200 losowych wierszach = 0 różnic; odciski zamrożone i porównywane z bezpośrednim wywołaniem
-builderów właścicieli (`tests/test_arch146_e4_features.py`, 14).
+starego (`cf5d941`) i nowego `view.py` – `to_record` 19 adapterów prognoz na 7200 losowych wierszach = 0 różnic – sprawdził jednorazowy
+skrypt recenzji (`scratchpad/rev_e4_feat2/eq/eq.py`, ziarno 146), nie test w repozytorium. Stały test `tests/test_arch146_e4_features.py`
+(14: `TestFeatureSchemaRegistry`, `TestLedgerViewStores`) – odciski zamrożone i porównywane z bezpośrednim wywołaniem builderów właścicieli,
+strażnik pokrycia etykiet, magazyny i adaptery widoku ledgerów na wierszach zapisanych przez writery właścicieli tam, gdzie działają offline
+(inaczej zwykłe inserty / format JSONL, `tests/test_arch146_e4_features.py:376-378`); porównania z kodem bazy `cf5d941` w nim nie ma.
 
 **Not_done:**
 * odcisk w artefaktach (ETAP2 §4) – `tag()` / `check_manifest()` bez wywołującego (NOT WIRED, `features/schemas.py:28-32`): nowy klucz
@@ -208,9 +219,12 @@ projekcja tożsamości widoków = baza, bez pełnych tekstów, pomijany bez git)
   bajt w bajt pełnych widoków było jednorazowym skryptem (wyżej); świadoma zmiana id albo kategorii producenta wymaga przesunięcia
   `BASE_COMMIT`.
 
-**Uwagi recenzji, które zostały:** `tools/model_map.CANON` (`tools/model_map.py:180-183`) i reguły `LAB_` / `TH_` w `_canon` to wciąż tabela
-nazwa → id kanoniczne poza `quant/ids` (nakładka kluczowana starymi id); reguła AST `test_no_second_alias_table` przepuszcza słownik
-z kluczem nieznanym `quant/ids`; `TestViewsIdenticalToBase` jest przypięty do `BASE_COMMIT = "cf5d941"` (`tests/test_arch146_e4_producers.py:30`)
+**Uwagi recenzji, które zostały:** `tools/model_map.CANON` (`tools/model_map.py:180-183`) i reguły `LAB_` / `TH_` w `_canon`
+(`tools/model_map.py:188-195`) to wciąż tabela nazwa → id kanoniczne poza `quant/ids` (nakładka kluczowana starymi id; `quant/ids.resolve`
+nie zna żadnego z 11 kluczy `CANON`); reguła AST `test_no_second_alias_table` przepuszcza słownik z kluczem nieznanym `quant/ids`,
+a sprawdzanie literalnych krotek / list / zbiorów obejmuje tylko `VIEW_MODULES` (8 plików, `tests/test_arch146_architecture.py:98-100`)
+i wymaga, by wszystkie elementy były nazwami producentów znanymi `quant/ids.resolve` (bez `:`; `tests/test_arch146_architecture.py:210-213`) –
+lista z jednym obcym elementem przejdzie; `TestViewsIdenticalToBase` jest przypięty do `BASE_COMMIT = "cf5d941"` (`tests/test_arch146_e4_producers.py:30`)
 – każda świadoma zmiana widoku wymaga przesunięcia bazy. Usunięte w `505f75a`: kategoria RULE tylko dla wierszy z rolami
 (`modelhub/catalog.py:219`).
 
@@ -241,7 +255,10 @@ przed i po – bundle bajtowo ten sam. Warstwy: 63 → 60 w obszarze (−4 pary,
 * nieosiągalny stos wykresów 1.29–1.36 frontendu (`components/ChartPanel.tsx`, `components/ChartSettings.tsx`, `chartprefs.ts`,
   `chartview.ts`, `zones.ts`, `features/pmw133/overlays.tsx`, `features/pmw133/usePoll.ts` – dziś 1706 linii) – status UDOKUMENTOWANE
   w audycie 1.45, czytają go testy fal napraw i `tools/integration_matrix.py`; decyzja właściciela;
-* `frontend/dist` – przebudowany przy wydaniu 1.46.1 (`42a0fb0`); `MANIFEST_SHA256.txt` odświeża `tools/build_release.py`;
+* `frontend/dist` – przebudowany przy wydaniu 1.46.1 (`42a0fb0`); zacommitowany `MANIFEST_SHA256.txt` jest wciąż z 1.46.0 (nagłówek
+  `MANIFEST_SHA256.txt:1`, ostatni commit pliku `ee5888a`) i wymienia usunięte `backend/masterquo/baskets/otc.py` i `payoff.py`
+  (`MANIFEST_SHA256.txt:207-208`; plików nie ma w `backend/masterquo/baskets/`) – odświeży go dopiero `tools/build_release.py` przy budowie
+  paczek 1.46.1 (na tym stanie gałęzi jeszcze niezbudowanych);
 * `InstrumentSpec.quantize_price` (0 wywołań) zostaje świadomie na liście `ALLOW` strażnika `TestNoDeadDefinitions`
   (`tests/test_arch146_e4_cycles_dead.py:232-233`; I0053 – `quant/units` to biblioteka badawcza, `PRODUCTION_API = binary_ev`);
 * endpointów API nie usunięto: 4 trasy `/api/v1/baskets/otc*` (`GET /otc`, `PUT /otc/meta`, `POST /otc/ticks`, `POST /otc/payoff`,
@@ -341,7 +358,10 @@ w edycji KLIENTA; `wf32_routes` importuje `masterquo.runtime` tylko przy `api_se
   `wf32_routes` / `export_routes`; `create_app(rt, port)` – ta sama sygnatura;
 * trzy instrukcje używane przed swoim blokiem (`_research`, `nss_jobs`, `_nss_job`) → `api/routes/_shared.define` (dosłownie);
 * modele Pydantic → `api/schemas.py`; `SYMBOL_RX` → `api/routes/market.py`, `STUDIO_LAUNCH_WAIT_S` → `api/routes/studio.py`, `MEDIA_SLOTS` /
-  `MAX_GIF_BYTES` → `api/routes/appearance.py`; `masterquo.api.app` re-eksportuje każdą nazwę modułu bazy (`api/app.py:20-65`);
+  `MAX_GIF_BYTES` → `api/routes/appearance.py`; `masterquo.api.app` re-eksportuje każdą nazwę projektu modułu bazy (modele Pydantic,
+  stałe, pomocniki, importy pakietu `masterquo`; `api/app.py:20-65`) – usunięto tylko 12 nieużywanych już w `app.py` importów stdlib /
+  fastapi / pydantic (`json`, `os`, `re`, `sys`, `time`, `Path`, `Body`, `Query`, `WebSocket`, `WebSocketDisconnect`, `BaseModel`, `Field`;
+  opis commita `cef74ea`, `DROPPED_IMPORTS` w `tests/test_arch146_e4_api_split.py:55`);
 * strażniki (commit `4d1038b`): I0089 / I0102 (`TestApiUsesPublicServiceInterface._api_files`, `rglob("*.py")`) skanują teraz `api/*.py`
   + `api/routes/*.py`; I0087 (`TestInstrumentSingleSource.test_no_literal_lists_in_group_files`) – `config.py`, `api/app.py`,
   `api/schemas.py`, `api/deps.py`, `api/routes/*.py`, `execution/modes.py` (bez reszty `api/*`: `wf32_routes`, `export_routes`,
@@ -425,9 +445,12 @@ przechodzą. To nie zmiana tras ani handlerów; poprawka należy do testu (pomij
    resolverem; StatusAdapter / UseAdapter producentów; liście L0 dla `strategies.ids` / `quant.ids` i porty zamiast leniwych importów L3 → L4;
    pomocniki RAM treningu do L0; kopie list id poza `quant/ids` i `tools/model_map.CANON`; DatasetRef w pozostałych trenerach; ścieżka pliku
    `lab:M42_trade_pad`.
-3. **Dokładność deklaracji (drobne uwagi recenzji):** kompletność `costs.OUTSIDE_RESOLVER` i powód wpisu `sh/replay.py`; G7 i
+3. **Dokładność deklaracji (drobne uwagi recenzji):** kompletność `costs.OUTSIDE_RESOLVER` (niezadeklarowane wzory SH / ML i
+   `quant/units.CostModel.price_cost_per_unit`; test sprawdza znaczniki zadeklarowanych miejsc, nie kompletność; docstring
+   `costs/policy.py:8-9` przypisuje inwentarzowi kompletność – §1) i powód wpisu `sh/replay.py`; G7 i
    `PMW-EVAL-CONTRACT-1` w rejestrze cech, `sdformer_runtime` poza skanem; filtr instrumentu i docstring `_read_jsonl` w widoku ledgerów;
-   nazwy usługi blokad dla wskaźników lab / mm / MC; reguła AST drugiej tabeli aliasów; docstring `ApiServices`; `TestNoInlineGeometryLeft`
+   nazwy usługi blokad dla wskaźników lab / mm / MC; reguła AST drugiej tabeli aliasów (słownik z kluczem nieznanym `quant/ids`; krotki tylko
+   w `VIEW_MODULES` i tylko z samych nazw producentów – §4); docstring `ApiServices`; `TestNoInlineGeometryLeft`
    tylko dla 7 plików; `TestViewsIdenticalToBase` tylko dla projekcji tożsamości widoków i pomijany bez git (§4); korpus
    `TestNoDeadDefinitions` z `frog_wizard_bot/` spoza paczek (§5); migawka Runtime porównuje tylko wątki startowane z wątku głównego (§7);
    nieścisły opis commita `cef74ea` – strażniki I0089 / I0102 / I0087 do `4d1038b` bez `api/routes/*.py` (§8).
@@ -435,7 +458,9 @@ przechodzą. To nie zmiana tras ani handlerów; poprawka należy do testu (pomij
    pkt 5 wskazują martwy warunek D1 jako `runtime.py:87` – dziś `runtime.py:138`; opis pola `decision.required_models` (`config.py:673-676`)
    mówi, że nowe nieznane id jest odrzucane przy zapisie, a kod tylko ostrzega i zapisuje (`config.py:791`, `:821-839`, decyzja I0440).
    W `ETAP2_PROJEKT.md` §3 (drzewo docelowe – projekt, nie zmieniany w Etapie 5) zostają pierwotne sformułowania: `features/schemas.py`
-   „rejestr 25 schematów” (dziś 29 z odciskiem + 6 opisanych) i `routes/` „`register(app, rt, ctx)`” (dziś `register(app, ctx)`, opis stanu
-   krok B w tym samym wpisie).
+   „rejestr 25 schematów” (dziś 29 z odciskiem + 6 opisanych), `routes/` „`register(app, rt, ctx)`” (dziś `register(app, ctx)`, opis stanu
+   krok B w tym samym wpisie) i `costs/` „O7 za flagą (D2)” (`ETAP2_PROJEKT.md:81`) – flaga `costs.unified_v2` nie została dodana (§1
+   not_done; stan podaje `ETAP2_PROJEKT.md` §4 i §6 pkt 4). Zacommitowany `MANIFEST_SHA256.txt` jest z 1.46.0 i wymienia usunięte
+   `baskets/otc.py` i `payoff.py` (§5).
 5. **Test do poprawy po podbiciu wersji:** `test_arch146_e4_api_split::test_middleware_exception_handlers_openapi` porównuje sha całego
    OpenAPI razem z `info.version` (§10).
