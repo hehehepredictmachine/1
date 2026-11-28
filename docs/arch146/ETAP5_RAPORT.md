@@ -81,9 +81,19 @@ Fala 2 zostawiła 27 pozycji NIE_NAPRAWIONYCH:
   - przez efekt drugiego rzędu ścieżki A (§2.1, §3): selektor może wybrać inny ważny setup, który przechodzi dzisiejsze bramki. Jedna
     z nich, weto AI w domyślnej polityce VETO, ma znany błąd z bazy przy przełączeniu wyboru (§3, §5);
   - po retreningu nowego modelu, który może zmienić zbiór wstrzymań w obie strony (§2.3, §2.4), i jego aktywacji: jawnej (Quant,
-    rodziny, TrainHub), wykonanej przez runner treningu (`training run` z profilem PELNY_TRENING, domyślnym: zwalidowane prognozy złota
-    i scalp A, lab według reguły z §2.0 pkt 4; `training/runner.py`, `t_activate`) albo po promocji (legacy ML, reguły promocji
-    rejestru ML, także w runnerze);
+    rodziny, TrainHub), po promocji (legacy ML: reguły promocji rejestru ML, także w runnerze – zadanie `ml`, `t_ml`) albo wykonanej
+    przez runner treningu (`training run` z profilem PELNY_TRENING, domyślnym; `training/runner.py`):
+    - krok aktywacji (`t_activate`, wykonywany w każdym runie, także z `--tasks`): zwalidowane prognozy złota i scalp A oraz lab
+      według reguły z §2.0 pkt 4;
+    - master models (`t_master_models`): run przesuwa wskaźnik SHADOW (`shadow_promoted` z raportu `mm train`), w tym na artefakt
+      Event GRU, który Quant liczy i dokłada do wejść MetaModelu (`quant/adapters.py`, `EventGRU`, `extended`) i do rekordu rodziny
+      SEQ_GRU_EVENT;
+    - modele SH (`t_sh_models`): promowany `sh_tp_model`; jego P(TP2 przed SL) poniżej progu daje w SH NO_TRADE (`sh/setup.py`);
+    - kalibrator Monte Carlo (`t_monte_carlo`) – bez wpływu na decyzje, bo rekord Monte Carlo zostaje DISABLED (D11, §2.3).
+
+    Master models, modele SH i Monte Carlo biegną w runie bez `--tasks`, czyli np. z `22_TRENUJ_WSZYSTKIE_MODELE.bat`. Polecenia
+    z §2.0 podają `--tasks` bez tych zadań, więc ich nie uruchamiają (`training/tasks.py`, `ALWAYS`: niezależnie od wyboru biegną
+    tylko `export`, `quality`, `activate` i `bot`);
   - przy skonfigurowanym agencie (klucz Anthropic): agent dostaje inne wejście:
     - strefy S/R `sr_zones` (I0757, §2.1);
     - poziomy IQ w `indicator_context` (I0180, I0728) i pole `confirmed_at` (I0729) (§2.5);
@@ -429,13 +439,19 @@ z `--instrument BTC`.
   - D18: rekord niesie `data_kind`, więc rodzina na syntetyce nie zasila cech Quant na rachunku REAL, a jej wstrzymanie ASSIST zostaje;
   - I0216: zmieniony po aktywacji plik artefaktu daje INCOMPATIBLE bez wczytania pliku (SHADOW) albo BLOCK (REQUIRED). W roli ASSIST
     zmieniony plik jest dalej wczytywany i liczony jak w 1.45, a rekord dostaje tylko pole `integrity_violation` (S0, §4.5);
-  - I0396: TS_ARIMA / TS_SARIMAX jako REQUIRED wymagają zgodnego kierunku (`MODEL_REQUIRED_NOT_CONFIRMING` / `_CONTRARY`);
+  - I0396: TS_ARIMA / TS_SARIMAX jako REQUIRED wymagają zgodnego kierunku (`MODEL_REQUIRED_NOT_CONFIRMING` / `_CONTRARY`). Przy
+    roli ASSIST zapisanej przed 1.46.1 (I0395 jej nie obniża) świeża prognoza przeciwna daje teraz `MODEL_ASSIST_HOLD` na ścieżce
+    ACTIVE; nieświeża albo bez czasu danych dalej nie ma wpływu. W SH bez zmian: rekordy rodzin w SH nie mają `data_time`
+    (`decision/coordinator.py`, `evaluate_models`, `record_sh`);
   - I0417: jawne OFF dla MICROSTRUCTURE usuwa rekord;
   - I0470: artefakt NLP ma `data_kind` z pochodzenia korpusu (syntetyczny albo nieoznaczony nie przechodzi bramki ASSIST); roli
     ASSIST NLP i tak nie dostaje, bo nie ma jej odbiorcy (I0395, I0472; §2.0 pkt 4);
   - I0192: `p_*_10s` na panelu i w kontekście SH (OBSERVE) liczone ze spreadem książki, a brak `book_spread` daje BLOCKED_DATA dla
     REQUIRED;
-  - I0395: odmowa ASSIST dla typów wyniku, które ASSIST i tak ignorował – w praktyce **neutralne**.
+  - I0395: `families use … --use ASSIST` odmawia (`ASSIST_NO_RECEIVER`) typom wyniku bez odbiorcy ASSIST (`assist_effect` = NONE:
+    wszystko poza CLASS_PROBABILITIES i VOLATILITY), a rola zapisana wcześniej zostaje. Dla tych typów ASSIST w 1.46.0 nie wstrzymywał
+    wejść, więc odmowa niczego nie zdejmuje – **neutralne**. Wyjątek po I0396: REGRESSION (TS_ARIMA / TS_SARIMAX) z zapisaną
+    wcześniej rolą ASSIST daje na ścieżce ACTIVE `MODEL_ASSIST_HOLD` (wyżej) – zaostrzenie.
 - **TrainHub (D10 = I0149, D12 = I0151, I0642, I0050, I0667):**
   - D10: inferencja na zamrożonym wyższym TF nie daje READY;
   - D12 i I0642: TH_BASELINE nie jest głosem grupy w evidence ani cechą Quant;
@@ -787,13 +803,13 @@ Fala 2 ma 16 takich pozycji: 14 NAPRAWIONYCH i 2 JUŻ_NAPRAWIONE. Do tego dochod
 |---|---|---|
 | I0015, I0562 | pokryte przez D4: jedna fabryka kandydata SH, FEAT-1 bit w bit, HOLD = OR | ocena kandydata SH koordynatora wyłącznie z reżimem, bez OR z oceną bez reżimu (D4 przewidywał ją za flagą zgodności, domyślnie OFF), oraz podbicie wersji cech, przy którym aktywny artefakt staje się INCOMPATIBLE i ASSIST się wyłącza – obie mogą zdjąć MODEL_QUANT_HOLD. Osobno, poza S0: rekonstrukcja TabICL bez `market_regime` (`quant/tabicl.py`) to pozostałość prezentacyjna (confidence, wpływ PRESENTATION, poza werdyktem), neutralna dla decyzji i niezmieniana |
 | I0101 | uszkodzony `history.json` Centrum Treningowego nie przerywa startu (plik zachowany jako `.corrupt-<czas>`) | tolerancja awarii konstruktorów usług (`_build`) – start dalej fail-closed |
-| I0120 | `snapshot_before` kopiuje pliki ustawień raz na wersję do `backups/pre-<wersja>/` | polecenie `rollback-config` (przywróciłoby `start_mode` / `live_autobind` / AUTO_SH) |
-| I0315 | blok `sh` w panelu z wartościami, które SH naprawdę czyta (profil DEFAULT) | przełączenie SH na profil skalibrowany (po walidacji edge z kosztami) |
+| I0120 (I0106) | `snapshot_before` kopiuje pliki ustawień raz na wersję do `backups/pre-<wersja>/` | polecenie `rollback-config` (przywróciłoby `start_mode` / `live_autobind` / AUTO_SH) |
+| I0315 (I0317) | blok `sh` w panelu z wartościami, które SH naprawdę czyta (profil DEFAULT) | przełączenie SH na profil skalibrowany (po walidacji edge z kosztami) |
 | I0327 | opis pola `ml.assist_rank_weight` i informacja o skali bonusu | przycięcie bonusu `assist_rank_cap` (może zdjąć CONFLICT) |
-| I0338 | `/api/v1/models/dt-ranker/status`: `training_path=NOT_IMPLEMENTED` | trening i rejestr rankera (NO_SPEC) |
+| I0338 (I0339, I0340) | `/api/v1/models/dt-ranker/status`: `training_path=NOT_IMPLEMENTED` i `training_note` | trening i rejestr artefaktów rankera (I0339) oraz źródło kandydatów bota / ASSIST (I0340) – bez specyfikacji (NO_SPEC); ranker zostaje SHADOW, `/rank` dalej FALLBACK_BASELINE |
 | I0440 (I0443, I0447) | `required_models_check()` w `/api/v1/decision/status` (TH_* poza Quant ASSIST = MISSING) | dostarczanie predykcji trainhub do `_preds` (zdjęcie blokady) |
-| I0709 | ryzyko pozycji na innym symbolu = max(dziś, kalkulator symbolu), nieznane = blokada `OPEN_POSITION_RISK_UNKNOWN` | obniżenie zawyżonego ryzyka pozycji na innym symbolu |
-| I0718 | `setup_flags` (DATA_INCOMPLETE), `setup_components_basis`, `setup_score_measured` – tylko informacyjnie | zmiana `setup_score` koszyka (ranking, SH, `ctx:heuristic_score`) |
+| I0709 (I0710, I0722) | ryzyko pozycji na innym symbolu = max(dziś, kalkulator symbolu), nieznane = blokada `OPEN_POSITION_RISK_UNKNOWN` | obniżenie zawyżonego ryzyka pozycji na innym symbolu |
+| I0718 (I0851) | `setup_flags` (DATA_INCOMPLETE), `setup_components_basis`, `setup_score_measured` – tylko informacyjnie | zmiana `setup_score` koszyka (ranking, SH, `ctx:heuristic_score`) |
 | I0744 | poniedziałkowy `last_traded_day_range` jako dodatkowa przeszkoda TP pakietu | zmiana wejść detekcji (`prev_day_range`, `prev_session_profile`) |
 | I0748 | `unmanaged_plans`, log `PLANS_OTHER_SYMBOL`, pole `sh_open_plans_warning` | zarządzanie planami innego symbolu (mogłoby wysłać OPEN_HEDGE) |
 | I0756 | narzędzia agenta zwracają widok z chwili oceny i osobny blok `after_as_of` (NEWER_DATA_AVAILABLE). Zmienia wejście agenta (jak I0757, §2.1): przy skonfigurowanym agencie i polityce VETO jego oceny, a więc weta, mogą się zmienić w obie strony (§1) | wstrzymywanie albo podmiana danych |
@@ -855,7 +871,8 @@ ich zgadywać z nazwy (triaż, S0 g). `models check` raportuje je jako NO_SPEC /
 | `extind:PAL02M` | NO_SPEC | PAL02M (tożsamość nieustalona) |
 
 Inwentarz ma 7 pozycji NO_SPEC: sześć `mm:*` i `extind:PAL02M`, co zgadza się z `models check` (NO_SPEC 7, §8). Pokrewne pozycje S0 (g)
-z fali 2: I0220 (mapowanie pozycji RL_PPO) i I0338 (trening rankera dt-ranker).
+z fali 2: I0220 (mapowanie pozycji RL_PPO) i I0338 z I0339, I0340 (trening, rejestr artefaktów i źródło kandydatów rankera
+dt-ranker).
 
 ## 7. Etap 4 – obszary
 

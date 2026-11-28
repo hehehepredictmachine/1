@@ -15,10 +15,13 @@ Zasady:
   dziś mogą się pojawić tylko pośrednio: przez efekt drugiego rzędu ścieżki A (selektor może wybrać i, po dzisiejszych bramkach,
   wykonać inny ważny setup; niżej i `docs/arch146/ETAP5_RAPORT.md` §3), po retreningu i aktywacji nowego modelu – jawnej (Quant,
   rodziny, TrainHub) albo wykonanej przez runner treningu (`training run` z profilem PELNY_TRENING, domyślnym: zwalidowane prognozy
-  złota i scalp A, lab według reguły runnera) – lub po promocji (legacy ML) albo, przy skonfigurowanym agencie, przez jego inne
-  wejście (strefy S/R I0757, poziomy IQ I0180 / I0728 i pole `confirmed_at` I0729, widok narzędzi z chwili oceny z blokiem
-  `after_as_of` I0756, stan migawki PMW-IND-1 zamiast READY I0186): te pozycje nie zmieniają reguł bramki AI, ale weta agenta w
-  polityce VETO mogą się zmienić w obie strony (`docs/arch146/ETAP5_RAPORT.md` §1, §2.1, §2.5, §4.4).
+  złota i scalp A, lab według reguły runnera; w runie bez `--tasks`, np. z `22_TRENUJ_WSZYSTKIE_MODELE.bat`, także promocja master
+  models – wskaźnik SHADOW, w tym Event GRU, wejście MetaModelu Quant – i modeli SH (`sh_tp_model`); kalibrator Monte Carlo bez wpływu
+  na decyzje, D11; `training/runner.py`: `t_activate`, `t_master_models`, `t_sh_models`, `t_monte_carlo`; raport §1) – lub po
+  promocji (legacy ML, także w runnerze) albo, przy skonfigurowanym agencie, przez jego inne wejście (strefy S/R I0757, poziomy IQ
+  I0180 / I0728 i pole `confirmed_at` I0729, widok narzędzi z chwili oceny z blokiem `after_as_of` I0756, stan migawki PMW-IND-1
+  zamiast READY I0186): te pozycje nie zmieniają reguł bramki AI, ale weta agenta w polityce VETO mogą się zmienić w obie strony
+  (`docs/arch146/ETAP5_RAPORT.md` §1, §2.1, §2.5, §4.4).
   Są też nowe wysyłki zamykające i modyfikujące istniejące pozycje: ponowienia I0779, I0739, I0740, I0814 (redukcja hedge CAP) i
   I0815 (reszta częściowo wykonanej nogi TP), wznowione zarządzanie planami SH po wyniku OK bez wolumenu (I0812) i zarządzanie I0745
   (`docs/arch146/ETAP5_RAPORT.md` §2.7);
@@ -87,15 +90,21 @@ Zasady:
       `python -m masterquo ml-scalp select --asset XAUUSD --side BUY|SELL --run <RUN> --role OBSERVE|SHADOW_GATE` i
       `python -m masterquo neural-scalp select --asset XAUUSD --run <RUN> --role OBSERVE|SHADOW_GATE`;
     * lab – `python -m masterquo training run --tasks lab`;
-    * NLP_SENTIMENT – `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`, potem
-      `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`. Retrening poprawia tylko
-      `data_kind` artefaktu (I0470). Roli ASSIST NLP_SENTIMENT nie dostaje w żadnym przypadku: typ wyniku NLP_SENTIMENT (odbiorca
-      tylko panel) nie ma odbiorcy ASSIST, więc `families use … --use ASSIST` zawsze odmawia (`ASSIST_NO_RECEIVER`, I0395), a rola
-      ASSIST zapisana wcześniej nie ma skutku (przy niej `activate` odmawia artefaktowi bez bramki – najpierw
-      `families use … --use SHADOW`). Artefakt jest REAL tylko z korpusu, którego każdy wiersz ma oznaczenie REAL; wiersze
-      zaimportowane przed 1.46.1 liczą się jako UNKNOWN_SOURCE, a `import-corpus` tylko dopisuje. Trzeba więc przenieść (nie usuwać)
-      `<dane>/model_families/_corpus/nlp_corpus.jsonl` i zaimportować korpus z
-      `families import-corpus --file <plik> --data-kind REAL_USER_DATA` (raport §2.0 pkt 4). CLI `families` czyta od 1.46.1
+    * NLP_SENTIMENT – retrening poprawia tylko `data_kind` artefaktu (I0470). `data_kind` wynika z korpusu wczytanego w chwili
+      `families train` i jest REAL tylko wtedy, gdy każdy wiersz korpusu ma oznaczenie REAL; wiersze zaimportowane przed 1.46.1 liczą
+      się jako UNKNOWN_SOURCE, a `import-corpus` tylko dopisuje. Żeby artefakt był REAL, kolejno (raport §2.0 pkt 4):
+      1. przy istniejącym korpusie przenieść (nie usuwać) `<dane>/model_families/_corpus/nlp_corpus.jsonl` (przy ustawionym
+         `PMW_FAMILIES_DIR`: `$PMW_FAMILIES_DIR/_corpus/nlp_corpus.jsonl`);
+      2. `python -m masterquo families import-corpus --file <plik> --data-kind REAL_USER_DATA`;
+      3. `python -m masterquo families train --instrument XAUUSD --family NLP_SENTIMENT`;
+      4. tylko przy zapisanej roli ASSIST: `python -m masterquo families use --instrument XAUUSD --family NLP_SENTIMENT --use SHADOW`
+         (przy roli ASSIST `activate` odmawia artefaktowi bez bramki);
+      5. `python -m masterquo families activate --instrument XAUUSD --family NLP_SENTIMENT --run <R>`.
+
+      Trening przed krokami 1–2 daje (i po aktywacji włącza) artefakt UNKNOWN_SOURCE, więc trzeba go powtórzyć. Roli ASSIST
+      NLP_SENTIMENT nie dostaje w żadnym przypadku: typ wyniku NLP_SENTIMENT (odbiorca tylko panel) nie ma odbiorcy ASSIST, więc
+      `families use … --use ASSIST` zawsze odmawia (`ASSIST_NO_RECEIVER`, I0395), a rola ASSIST zapisana wcześniej nie ma skutku.
+      CLI `families` czyta od 1.46.1
       `MASTERQUO_DATA_DIR` z `<root>/.env` jak bot (`15ae875`, niżej), więc te kroki działają w folderze danych bota także wtedy, gdy
       ustawiono go tylko w `.env`.
 * **`python -m masterquo models check [--smoke] [--live S]`** + `43_MODELE_KONTROLA.bat` – jedna kontrola zdrowia wszystkich modeli z rejestru
@@ -201,6 +210,8 @@ Zasady:
     * nowy klucz treningu per grupa (I0528).
   * Prognozy i modele:
     * bramki REQUIRED Kronos / TSFM / Granite są fail-closed (brak raportu walidacji, poza zakresem treningu, niepełne pasmo);
+    * TS_ARIMA / TS_SARIMAX dają kierunek prognozy (I0396): jako REQUIRED wymagają zgodnego kierunku, a przy roli ASSIST zapisanej
+      przed 1.46.1 świeża prognoza przeciwna wstrzymuje wejście ścieżki ACTIVE (`MODEL_ASSIST_HOLD`; w SH bez zmian);
     * fallback GPU → CPU (I0193, I0200) – sprawdzony testami na atrapie torch i stubie workera, na prawdziwym GPU niezweryfikowany;
     * TH_BASELINE nie jest głosem ani cechą (D12, I0642).
   * Agent i aplikacja Windows:
@@ -212,8 +223,11 @@ Zasady:
     * scalp SHADOW – efekt drugiego rzędu I0737: zablokowany kandydat nie zajmuje slotu cooldown, więc późniejszy kandydat może
       dostać READY_SHADOW (sygnał SHADOW, bez zleceń);
     * nowe modele po retreningu i aktywacji – jawnej (Quant, rodziny, TrainHub) albo wykonanej przez runner treningu (`training run`
-      z profilem PELNY_TRENING, domyślnym: zwalidowane prognozy złota i scalp A, lab według reguły runnera; `training/runner.py`,
-      `t_activate`) – albo po promocji (legacy ML): zbiór wstrzymań może się zmienić w obie strony;
+      z profilem PELNY_TRENING, domyślnym; `training/runner.py`): w kroku `t_activate` zwalidowane prognozy złota i scalp A oraz lab
+      według reguły runnera, a w runie bez `--tasks` (np. `22_TRENUJ_WSZYSTKIE_MODELE.bat`) także promocja master models
+      (`t_master_models`: wskaźnik SHADOW, w tym Event GRU – wejście MetaModelu Quant) i modeli SH (`t_sh_models`: `sh_tp_model`);
+      kalibrator Monte Carlo (`t_monte_carlo`) jest bez wpływu na decyzje (rekord DISABLED, D11) – albo po promocji (legacy ML, także
+      w runnerze, `t_ml`): zbiór wstrzymań może się zmienić w obie strony;
     * przy skonfigurowanym agencie (klucz Anthropic) – inne wejście agenta: strefy S/R `sr_zones` (I0757), poziomy IQ w
       `indicator_context` (I0180, I0728) i pole `confirmed_at` (I0729), widok narzędzi z chwili oceny z najnowszym skanem w osobnym
       bloku `after_as_of` (I0756, S0 w wariancie bezpiecznym) oraz stan migawki PMW-IND-1 (np. STALE) zamiast READY w
